@@ -1,0 +1,18 @@
+# Workspace root of CDSS-Demo-App: one package per Python component.
+
+[project]
+name = "cdss-demo-app"
+version = "0.1.0"
+description = "Workspace root of CDSS-Demo-App"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["cdss-data", "data-builder", "backend", "analysis"]
+
+# One pin for every member: the ai-runtime version CDSS runs on.
+[tool.uv.sources]
+ai-runtime = { git = "https://github.com/ekazum/ai-runtime.git", tag = "v0.4.2" }

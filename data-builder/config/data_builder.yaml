@@ -1,0 +1,23 @@
+# data-builder configuration, loaded by DataBuilderConfig.
+# Relative paths are resolved from the root of the CDSS repository, where the job runs.
+
+# Record directory of the stored CDSS run the data is built from.
+DATA_BUILDER_RECORD_DIR: "data/benchmarks/<run_id>"
+
+# Cases to build, half per label (> 0, even).
+DATA_BUILDER_CASE_COUNT: 100
+
+# Seed of the order among ED visits of equal fullness.
+DATA_BUILDER_SELECTION_SEED: 20261129
+
+# Directory CDSS writes explanation.db in.
+DATA_BUILDER_WORK_DIR: "data/cdss_data/work"
+
+# Directory cdss-data.db is published in.
+DATA_BUILDER_OUTPUT_DIR: "data/cdss_data"
+
+# CDSS configuration files the evaluation of the record is built from.
+DATA_BUILDER_REWARD_CONFIG: "config/reward_model.yaml"
+DATA_BUILDER_COMBINER_CONFIG: "config/rm_combiner.yaml"
+DATA_BUILDER_FEATURES_CONFIG: "config/features.yaml"
+DATA_BUILDER_LLM_CONFIG: "config/llm.yaml"

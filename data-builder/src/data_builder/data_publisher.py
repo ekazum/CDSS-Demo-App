@@ -1,0 +1,49 @@
+"""``DataPublisher`` — from CDSS's ``explanation.db`` to ``cdss-data.db``.
+
+The file CDSS wrote is copied to a staging folder, completed with the run
+identity and the case rows, checked, and moved into place in one step, so a
+reader sees the previous file or the complete new one.
+"""
+
+import logging
+from pathlib import Path
+
+from cdss_data import CdssDataStore
+
+from data_builder.data_builder_config import DataBuilderConfig
+
+logger = logging.getLogger(__name__)
+
+# Folder under the output directory where the new file is completed.
+STAGING_DIR = "staging"
+# File CDSS's explanation store writes in the work directory.
+SOURCE_FILENAME = "explanation.db"
+
+
+class DataPublisher:
+    """Completes, checks and publishes one ``cdss-data.db``."""
+
+    def __init__(self, config: DataBuilderConfig) -> None:
+        """Bind the work directory and the output directory."""
+        self._work_dir = config.work_dir
+        self._output_dir = config.output_dir
+
+    def publish(self, meta: dict[str, str],
+                cases: list[dict[str, int | str]]) -> Path:
+        """Publish the file; return the path of ``cdss-data.db``.
+
+        ``meta`` is the run identity and ``cases`` one row per survey case,
+        in the columns of the ``cases`` table. Raises ``ValueError`` listing
+        the ``row_id`` of every case that fails the check; the published
+        file then stays as it was.
+        """
+        raise NotImplementedError
+
+    def _stage(self) -> CdssDataStore:
+        """Copy CDSS's file to the staging folder and open it as the store."""
+        raise NotImplementedError
+
+    def _check(self, store: CdssDataStore,
+               cases: list[dict[str, int | str]]) -> None:
+        """Every case has an explanation and a matched score on every axis."""
+        raise NotImplementedError

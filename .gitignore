@@ -1,0 +1,22 @@
+# Data: CDSS-data and ratings stay out of the repository
+*.db
+*.db-journal
+data/
+ratings/
+ratings*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+build/
+dist/
+
+# Frontend
+node_modules/
+frontend/dist/
+
+# Local environment
+.env

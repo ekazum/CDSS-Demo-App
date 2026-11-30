@@ -1,0 +1,24 @@
+# Kept out of the image build context.
+
+# Data: CDSS-data and ratings never enter an image.
+*.db
+*.db-journal
+data/
+ratings/
+ratings*.csv
+
+# Version control and local tooling
+.git/
+.idea/
+.env
+
+# Python
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
+.venv/
+**/.pytest_cache/
+
+# Frontend
+**/node_modules/
+frontend/dist/

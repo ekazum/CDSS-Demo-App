@@ -1,0 +1,37 @@
+-- ratings.db: the tables RatingsStore declares.
+--
+-- The backend is the one writer of this file. A rating is one ratings row and
+-- one scores row per question, written together.
+
+-- One row per doctor and personal link; the token itself is never stored.
+CREATE TABLE IF NOT EXISTS doctors (
+    doctor_id  INTEGER PRIMARY KEY,
+    name       TEXT    NOT NULL,         -- name the administrator gave the doctor
+    token_hash TEXT    NOT NULL UNIQUE,  -- SHA-256 of the link token, hex
+    created_at TEXT    NOT NULL,         -- UTC, ISO 8601
+    revoked_at TEXT                      -- NULL while the link is valid
+);
+
+-- The cases every doctor rates, in the order every doctor follows.
+CREATE TABLE IF NOT EXISTS survey_cases (
+    row_id   INTEGER PRIMARY KEY,        -- CDSS key of the ED visit
+    position INTEGER NOT NULL UNIQUE     -- 1, 2, ...
+);
+
+-- One row per doctor and rated case; submitting again replaces it.
+CREATE TABLE IF NOT EXISTS ratings (
+    doctor_id    INTEGER NOT NULL,
+    row_id       INTEGER NOT NULL,
+    review       TEXT,                   -- free text; NULL when none was written
+    submitted_at TEXT    NOT NULL,       -- UTC, ISO 8601
+    PRIMARY KEY (doctor_id, row_id)
+);
+
+-- One row per rated case and question.
+CREATE TABLE IF NOT EXISTS scores (
+    doctor_id INTEGER NOT NULL,
+    row_id    INTEGER NOT NULL,
+    question  TEXT    NOT NULL,          -- decisions | faithful | clinical | complete
+    score     INTEGER NOT NULL CHECK (score BETWEEN 1 AND 10),
+    PRIMARY KEY (doctor_id, row_id, question)
+) WITHOUT ROWID;

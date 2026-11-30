@@ -1,0 +1,22 @@
+# The demo application on one machine, for testing on a PC.
+# From the repository root: docker compose -f deploy/compose.yaml up --build
+name: cdss-demo
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    ports:
+      # Reachable from this machine only, on a port that leaves 8000 to other projects.
+      - "127.0.0.1:8010:8010"
+    env_file:
+      # The admin secret: the line CDSS_DEMO_ADMIN_SECRET=... of deploy/.env, read from that file alone. Without the file,
+      # or with the line left empty, the admin routes answer 401.
+      - path: .env
+        required: false
+    volumes:
+      # cdss-data.db stays in the repository's data folder, read only; a new file there takes effect at once.
+      - ../data:/data/cdss:ro
+      # ratings.db stays in the repository's ratings folder, written by the backend; it outlives the container.
+      - ../ratings:/data/ratings

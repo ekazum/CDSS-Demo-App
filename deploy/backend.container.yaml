@@ -1,0 +1,16 @@
+# Backend configuration inside the container, loaded by BackendConfig.
+
+# Address the application listens on: every interface of the container.
+BACKEND_HOST: "0.0.0.0"
+
+# TCP port the application listens on (1-65535).
+BACKEND_PORT: 8010
+
+# Directory holding cdss-data.db.
+BACKEND_DATA_DIR: "/data/cdss"
+
+# Directory holding ratings.db; created with the file when absent.
+BACKEND_RATINGS_DIR: "/data/ratings"
+
+# Directory of the built frontend: index.html and its assets.
+BACKEND_STATIC_DIR: "/app/frontend/dist"

@@ -1,0 +1,23 @@
+/* The look of every screen: Tailwind, with the colours of the mockup as its theme. */
+@import 'tailwindcss';
+
+@theme {
+	--color-ink: #14202B;
+	--color-soft: #4E5B68;
+	--color-muted: #7A8794;
+	--color-primary: #0F5E8C;
+	--color-primary-dark: #0A4467;
+	--color-tint: #E3EEF6;
+	--color-line: #D9DEE5;
+	--color-field: #C2CAD3;
+	--color-page: #F4F6F8;
+	--color-note: #FDF0E0;
+	--color-note-ink: #8A4300;
+}
+
+body {
+	margin: 0;
+	background: var(--color-page);
+	color: var(--color-ink);
+	font-family: system-ui, sans-serif;
+}

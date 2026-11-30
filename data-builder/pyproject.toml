@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "data-builder"
+version = "0.1.0"
+description = "Builds CDSS-data from a stored CDSS run (lab, GPU)"
+requires-python = ">=3.12"
+dependencies = ["ai-runtime[config]", "cdss-data", "numpy", "pydantic>=2"]
+
+[tool.uv.sources]
+cdss-data = { workspace = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
