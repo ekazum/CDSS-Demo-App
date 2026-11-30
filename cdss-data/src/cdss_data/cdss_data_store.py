@@ -37,6 +37,9 @@ CASE_COLUMNS = ("row_id", "label", "age", "gender", "panels_recorded",
 # The columns of the episodes table that CDSS stores as JSON.
 EPISODE_JSON_COLUMNS = ("snapshot", "withheld_reasons")
 
+# The arm of judged that scores an explanation against its own journey.
+MATCHED_ARM = "matched"
+
 
 class CdssDataStore(SqliteStore):
     """Sole owner of the ``meta`` and ``cases`` tables; reader of the rest."""
@@ -117,3 +120,15 @@ class CdssDataStore(SqliteStore):
     def judged(self) -> list[dict[str, Any]]:
         """The judge's scores of every case, as CDSS recorded them."""
         return self.read(JUDGED_TABLE, order_by="row_id, axis, arm")
+
+    def matched_scores(self) -> dict[int, dict[str, float | None]]:
+        """The judge's score of each explanation against its own journey.
+
+        Returns ``{row_id: {axis: score}}`` from the rows of the matched
+        arm. ``None`` is the score of a judgment that named no score.
+        """
+        scores: dict[int, dict[str, float | None]] = {}
+        for row in self.judged():
+            if row["arm"] == MATCHED_ARM:
+                scores.setdefault(int(row["row_id"]), {})[row["axis"]] = row["score"]
+        return scores

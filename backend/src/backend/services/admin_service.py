@@ -32,8 +32,6 @@ logger = logging.getLogger(__name__)
 
 # Name CDSS gives the section of a case's presentation that holds the chief complaint.
 CHIEF_COMPLAINT_SECTION = "Chief complaint"
-# Arm of the judge's scores that rates a case's own explanation.
-MATCHED_ARM = "matched"
 # Columns of the ratings export before and after its question columns.
 CSV_LEADING_COLUMNS = ("doctor_id", "doctor_name", "row_id", "position")
 CSV_TRAILING_COLUMNS = ("review", "submitted_at")
@@ -160,10 +158,7 @@ class AdminService:
                 review=rating.review,
                 submitted_at=rating.submitted_at,
             ))
-        judge: dict[int, dict[str, float | None]] = {}
-        for row in self._data.judged():
-            if row["arm"] == MATCHED_ARM:
-                judge.setdefault(int(row["row_id"]), {})[row["axis"]] = row["score"]
+        judge = self._data.matched_scores()
         outside = sorted(row_id for row_id in by_case
                          if row_id in cases and row_id not in positions)
         return AdminRatingsView(

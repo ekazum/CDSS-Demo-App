@@ -139,7 +139,8 @@ One diagram of every orchestrator and its sub-classes.
 
 ```text
 cdss-data
-CdssDataStore (SqliteStore)         write_meta(), add_cases(), meta(), cases(), episode(), target_names(), judged()
+CdssDataStore (SqliteStore)         write_meta(), add_cases(), meta(), cases(), episode(), target_names(), judged(),
+                                    matched_scores()
 
 data-builder
 DataBuilder (orchestrator)          build()
@@ -193,15 +194,16 @@ The shared package that owns `cdss-data.db`.
 `cdss_data_schema.sql`, which declares `cases`. Opening runs the schema. On a published file every statement finds
 its table, so the store opens a file mounted read-only.
 
-| Method             | Caller            | Behaviour                                                              |
-|--------------------|-------------------|------------------------------------------------------------------------|
-| `write_meta(meta)` | data-builder      | Checks that the keys equal `META_KEYS`, then `set_pairs("meta", meta)` |
-| `meta()`           | backend, analysis | `read_pairs("meta")`                                                   |
-| `add_cases(rows)`  | data-builder      | `append("cases", rows, key="row_id")`                                  |
-| `cases()`          | backend, analysis | `read("cases", order_by="row_id")`                                     |
-| `episode(row_id)`  | backend           | One row of `episodes`, with its JSON columns decoded                   |
-| `target_names()`   | backend           | The `target_names` of a recorded snapshot: the name of each target     |
-| `judged()`         | backend, analysis | `read("judged", order_by="row_id, axis, arm")`                         |
+| Method             | Caller                | Behaviour                                                              |
+|--------------------|-----------------------|------------------------------------------------------------------------|
+| `write_meta(meta)` | data-builder          | Checks that the keys equal `META_KEYS`, then `set_pairs("meta", meta)` |
+| `meta()`           | backend, analysis     | `read_pairs("meta")`                                                   |
+| `add_cases(rows)`  | data-builder          | `append("cases", rows, key="row_id")`                                  |
+| `cases()`          | backend, analysis     | `read("cases", order_by="row_id")`                                     |
+| `episode(row_id)`  | backend               | One row of `episodes`, with its JSON columns decoded                   |
+| `target_names()`   | backend               | The `target_names` of a recorded snapshot: the name of each target     |
+| `judged()`         | analysis              | `read("judged", order_by="row_id, axis, arm")`                         |
+| `matched_scores()` | data-builder, backend | `{row_id: {axis: score}}` from the `judged` rows of the `matched` arm  |
 
 **Edge cases**
 
@@ -210,7 +212,7 @@ its table, so the store opens a file mounted read-only.
   columns of `cases` and raises `ValueError` otherwise, because `append` adds a column for an unknown key.
 - `episode` returns `None` for a `row_id` the file holds no episode of. Its query binds `row_id` as a parameter.
 - `target_names` returns an empty list for a file without episodes.
-- `judged` returns `None` as the `score` of a judgment that named no score.
+- `judged` and `matched_scores` return `None` as the `score` of a judgment that named no score.
 
 ---
 
@@ -225,25 +227,27 @@ The orchestrator. `build()` returns the path of the published `cdss-data.db`.
 
 **Algorithm**
 
-1. `CdssAdapter.candidates()` returns every test-split ED visit as a `Candidate`.
-2. `CaseSelector.rank(candidates)` returns one ordered list per label.
-3. `CdssAdapter.episode_states()` returns the stored episodes: `row_id` to step count, or to `None` when the
+1. `CdssAdapter.run_identity()` returns the `meta` of the file. A record it cannot name stops the build here.
+2. `CdssAdapter.candidates()` returns every test-split ED visit as a `Candidate`.
+3. `CaseSelector.rank(candidates)` returns one ordered list per label.
+4. `CdssAdapter.episode_states()` returns the stored episodes: `row_id` to step count, or to `None` when the
    explanation was withheld.
-4. Walk the list of each label from the top until `DATA_BUILDER_CASE_COUNT / 2` visits are taken or queued:
+5. Walk the list of each label from the top until `DATA_BUILDER_CASE_COUNT / 2` visits are taken or queued:
    - a visit whose explanation stands is taken;
    - a visit with no stored episode is queued, once per build;
    - every other visit is passed.
-5. `CdssAdapter.explain(queued)`, then repeat from step 3 until the queue is empty.
-6. `CdssAdapter.judge()`.
-7. `DataPublisher.publish(meta, cases)` with `CdssAdapter.run_identity()` as `meta` and one case row per taken
-   visit: the fields of its `Candidate` and its step count.
+6. `CdssAdapter.explain(queued)`, then repeat from step 4 until the queue is empty.
+7. `CdssAdapter.judge()`.
+8. `DataPublisher.publish(meta, cases)` with one case row per taken visit: the fields of its `Candidate` and its
+   step count.
 
 **Edge cases**
 
-- A list that ends before its half is taken stops the build with a `RuntimeError` naming the label and the count
-  reached.
-- A rerun finds the stored episodes in step 3 and explains only the missing ones. A larger case count extends the
+- A list that ends before its half is taken or queued stops the build with a `RuntimeError` naming the label, the
+  cases standing and the visits queued. The walk raises it before CDSS explains anything more.
+- A rerun finds the stored episodes in step 4 and explains only the missing ones. A larger case count extends the
   same ranking, so the earlier cases stay.
+- CDSS stores no episode for a visit whose journey acquired nothing. Such a visit is queued once and then passed.
 - `DATA_BUILDER_CASE_COUNT` is even; `DataBuilderConfig` rejects an odd value at load.
 
 **Config keys used:** `DATA_BUILDER_CASE_COUNT`
@@ -271,24 +275,44 @@ The seam to CDSS: every CDSS import of the repository is in this module.
 
 | Method             | Returns                    | CDSS code it calls                                      |
 |--------------------|----------------------------|---------------------------------------------------------|
-| `candidates()`     | `list[Candidate]`          | `PatientIndex.all_visits()`                             |
+| `candidates()`     | `list[Candidate]`          | `PatientIndex.all_visits()`, `LLMFeatureTextReader`     |
 | `explain(row_ids)` | `None`                     | `BenchmarkRegistry`, `EvaluationManager.explain_rows()` |
 | `episode_states()` | `dict[int, Optional[int]]` | `ExplanationStore.episodes()`                           |
 | `judge()`          | `None`                     | `JudgeTask.run()`                                       |
 | `run_identity()`   | `dict[str, str]`           | `BenchmarkRegistry` and the CDSS configuration classes  |
 
-- **`candidates`** maps each visit of the CDSS patient index to a `Candidate`: `y1` becomes `label`.
-- **`explain`** opens the record at `DATA_BUILDER_RECORD_DIR` through `BenchmarkRegistry`, builds `EvaluationManager`
-  from the configuration of the record as the CDSS evaluation entry point does, and calls `explain_rows` with the
-  rows absent from the store. CDSS rolls each visit to the end of its episode with the champion of the record,
-  explains it and stores it in `explanation.db` under `DATA_BUILDER_WORK_DIR`.
+The constructor loads the CDSS inference, explanation and LLM configurations. CDSS's evaluation reads
+`config/inference.yaml` and `config/explanation.yaml` by these fixed paths, and the adapter reads the same files.
+
+- **`candidates`** maps each visit of the CDSS patient index to a `Candidate`: `y1` becomes `label`, and
+  `panels_recorded` is the number of the visit's maskable features that hold text, from
+  `LLMFeatureTextReader.recorded_counts()`.
+- **`explain`** opens the record at `DATA_BUILDER_RECORD_DIR` through `BenchmarkRegistry` and builds
+  `EvaluationManager` as the CDSS evaluation entry point does: the agent, cost and duration configurations of the
+  record, and the files the `DATA_BUILDER_*_CONFIG` keys name. `EXPLANATION_DIR` of the agent configuration is set
+  to `DATA_BUILDER_WORK_DIR`, so the explanations of the record stay as they are. `explain_rows` rolls each visit
+  absent from the store to the end of its episode with the champion of the record, explains it and stores it in
+  `explanation.db`.
 - **`episode_states`** reads the stored episodes: the step count is the length of `snapshot["steps"]`, and `None`
   marks an episode stored without an `account`.
 - **`judge`** runs `JudgeTask` on the work directory with the CDSS explanation configuration and the CDSS sample
   seed. The task scores the pairs it has not scored yet.
 - **`run_identity`** returns the `META_KEYS` of `CdssDataStore`: `run_id` and `run_label` from the `meta.json` of the
-  record, `cdss_commit` from `BenchmarkRegistry.git_commit()`, `target` from `INFERENCE_OUTCOMES`,
+  record, `cdss_commit` from `BenchmarkRegistry.git_commit()`, `target` as the label column `y1_hospitalize`,
   `explainer_model` from `LLM_MODEL`, and `judge_model` from the name of `JUDGE_MODEL_PATH`.
+
+**Edge cases**
+
+- `run_identity` raises `FileNotFoundError` for a directory without a `meta.json` that names a run, `ValueError`
+  when `INFERENCE_OUTCOMES` names another outcome than `y1_hospitalize` alone, and `RuntimeError` outside a CDSS
+  checkout.
+- A record without a label takes its `run_id` as `run_label`.
+
+**CDSS methods**
+
+`data-builder/cdss.patch` adds the three CDSS methods the adapter calls: `PatientIndex.all_visits()`,
+`LLMFeatureTextReader.recorded_counts()` and `EvaluationManager.explain_rows()`. `EvaluationManager.explain()`
+takes an optional `quota` for it; without one it fills the sample of the record as before.
 
 **Config keys used:** `DATA_BUILDER_RECORD_DIR`, `DATA_BUILDER_WORK_DIR`, `DATA_BUILDER_REWARD_CONFIG`,
 `DATA_BUILDER_COMBINER_CONFIG`, `DATA_BUILDER_FEATURES_CONFIG`, `DATA_BUILDER_LLM_CONFIG`
@@ -301,13 +325,16 @@ The seam to CDSS: every CDSS import of the repository is in this module.
 
 1. Copy `explanation.db` from the work directory to the `staging` folder of the output directory, as `cdss-data.db`.
 2. Open `CdssDataStore` on the staging folder, then `write_meta(meta)` and `add_cases(cases)`.
-3. Check every case: its episode has an `account`, and `judged` holds its `matched` score on every axis present.
+3. Check every case: its episode has an `account`, and `matched_scores()` holds it on every axis the judge scored
+   in the file. A judgment that named no score counts as held.
 4. Move the staged file into the output directory with `os.replace`. A reader sees the previous file or the complete
    new one.
 
 **Edge cases**
 
 - A failed check raises `ValueError` listing the `row_id`s, and the published file stays as it was.
+- A file the judge scored on no axis fails the check for every case.
+- A work directory without `explanation.db` raises `FileNotFoundError`.
 
 **Config keys used:** `DATA_BUILDER_WORK_DIR`, `DATA_BUILDER_OUTPUT_DIR`
 
@@ -445,7 +472,7 @@ Serves the admin's three screens and the ratings export, from `CdssDataStore` an
   and returns `survey()`.
 - **`ratings`** lists the survey's cases in their order, then the rated cases outside the survey in `row_id` order.
   Each case carries its `cases` columns, `chief_complaint`, `position`, every doctor's rating, and `judge`: the
-  score of each axis from the `judged` rows of the `matched` arm, which rate the case's own explanation.
+  score of each axis from `CdssDataStore.matched_scores()`, which rate the case's own explanation.
 - **`ratings_csv`** writes one row per rating with Python's `csv` module, ordered by doctor and case. The columns
   are `doctor_id`, `doctor_name`, `row_id`, `position`, one column per question in the order of `QUESTIONS`,
   `review` and `submitted_at`. The text is UTF-8 with a byte-order mark, which lets Excel show a review in any
