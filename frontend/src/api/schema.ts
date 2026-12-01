@@ -442,16 +442,6 @@ export interface components {
             status: string;
         };
         /**
-         * MemberView
-         * @description A member test by its display name; ``text`` is ``None`` when it holds no data.
-         */
-        MemberView: {
-            /** Display Name */
-            display_name: string;
-            /** Text */
-            text: string | null;
-        };
-        /**
          * RatedCaseView
          * @description A case, the judge's score of its explanation on each axis, and each doctor's rating.
          *
@@ -576,8 +566,23 @@ export interface components {
             target_names: string[];
         };
         /**
+         * StepTestView
+         * @description A test by its display name; ``text`` is ``None`` when it holds no data.
+         */
+        StepTestView: {
+            /** Display Name */
+            display_name: string;
+            /** Text */
+            text: string | null;
+        };
+        /**
          * StepView
-         * @description What the agent did at one step, what it returned, and the risk around it.
+         * @description What was done at one step, what it returned, and the risk around it.
+         *
+         *     ``tests`` lists the tests of a ``tests`` step and is empty for the other
+         *     kinds. ``display_name`` is the name of that step's group of tests, such
+         *     as "Initial analysis", and ``None`` when the step has none. ``text`` is
+         *     the answer of a consultation and ``None`` otherwise.
          */
         StepView: {
             /** Index */
@@ -586,19 +591,13 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "acquire" | "pick" | "send" | "consult" | "stop";
+            kind: "tests" | "consult" | "stop";
             /** Display Name */
-            display_name: string;
+            display_name: string | null;
+            /** Tests */
+            tests: components["schemas"]["StepTestView"][];
             /** Text */
             text: string | null;
-            /** Members */
-            members: components["schemas"]["MemberView"][] | null;
-            /** Group */
-            group: string | null;
-            /** Picked */
-            picked: number | null;
-            /** Group Size */
-            group_size: number | null;
             /** Cost */
             cost: number;
             /** Duration */

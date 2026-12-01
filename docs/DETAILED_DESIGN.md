@@ -172,7 +172,8 @@ main.tsx                            the routes under /d/:token and under /admin
 ├── doctor/Frame                    what every doctor screen sits in
 ├── doctor/HomePage, PatientPage, JourneyPage, RatingPage       a screen with its loader and action
 ├── doctor/doctor-parts             TopLine, Presentation, StepCard, RiskValue, ScoreRow
-├── doctor/ classes                 DemoApi, RatingCheck (FormCheck), RatingForm, RiskFormat, VisitOrder
+├── doctor/ classes                 DemoApi, RatingCheck (FormCheck), RatingForm, RiskFormat, StepWords,
+│                                   VisitOrder
 ├── admin/AdminFrame                what every admin screen sits in
 ├── admin/AdminSignInPage, AdminDoctorsPage, AdminSurveyPage, AdminRatingsPage     a screen with its loader
 ├── admin/admin-parts               Tile, ProgressBar, LinkState
@@ -310,9 +311,9 @@ The constructor loads the CDSS inference, explanation and LLM configurations. CD
 
 **CDSS methods**
 
-`data-builder/cdss.patch` adds the three CDSS methods the adapter calls: `PatientIndex.all_visits()`,
+CDSS holds three methods written for the adapter: `PatientIndex.all_visits()`,
 `LLMFeatureTextReader.recorded_counts()` and `EvaluationManager.explain_rows()`. `EvaluationManager.explain()`
-takes an optional `quota` for it; without one it fills the sample of the record as before.
+takes an optional `quota` for `explain_rows`; without one it fills the sample of the record.
 
 **Config keys used:** `DATA_BUILDER_RECORD_DIR`, `DATA_BUILDER_WORK_DIR`, `DATA_BUILDER_REWARD_CONFIG`,
 `DATA_BUILDER_COMBINER_CONFIG`, `DATA_BUILDER_FEATURES_CONFIG`, `DATA_BUILDER_LLM_CONFIG`
@@ -401,14 +402,30 @@ server keeps no session.
 
 **The view of a session** with `k` of the `n` recorded steps revealed, built from the stored `snapshot`:
 
-1. `steps` are the first `k` steps.
+1. `steps` are the first `k` steps, each as the doctor sees it.
 2. `probs` are `baseline_probs` for `k = 0`, else the `probs_after` of step `k`.
 3. `cost_spent` and `duration_spent` are the sums over the `k` steps.
 4. `alive` is `k < n`, and `termination_cause` is the stored one once `k = n`.
 5. `row_id`, `visible`, `baseline_probs` and `target_names` are taken as stored.
 
+**A step as the doctor sees it.** The doctor sees what was done and what it returned: tests done together, a
+consultation, or the decision. How the agent arrived at the tests stays in CDSS. `SessionReplayer` is the one place
+that reads the CDSS step dict:
+
+| Recorded step       | Step view                                                                                   |
+|---------------------|---------------------------------------------------------------------------------------------|
+| `kind` is `consult` | `kind` `consult`, `text` is the answer, no tests                                            |
+| `kind` is `stop`    | `kind` `stop`, no tests                                                                     |
+| Every other step    | `kind` `tests`; `tests` are the tests listed under `members`; the step's own `display_name` |
+
+`index`, `cost`, `duration`, `probs_before` and `probs_after` are taken as stored, so the risk after a `tests` step
+is the risk after all its tests. The `display_name` of a `tests` step is the name CDSS gives its group of tests, such
+as "Initial analysis"; the doctor reads it as the heading of the step.
+
 **Edge cases**
 
+- A step that is neither a consultation nor the decision and lists no test raises `ValueError` naming the case and
+  the step.
 - A `row_id` outside the `cases` table, and a session id that names no session, raise `NotFoundError`.
 - `step` on an ended episode and `explain` on a running one raise `ConflictError`.
 - `explain` of an episode whose `account` is NULL raises `NotFoundError`.
@@ -593,9 +610,9 @@ The ratings download answers with `Content-Disposition: attachment; filename="ra
 - **`SessionView`**: `session_id`, `row_id`, `visible` (list of `SectionView`), `steps` (list of `StepView`),
   `baseline_probs`, `probs`, `cost_spent`, `duration_spent`, `alive`, `termination_cause`, `target_names`.
 - **`SectionView`**: `display_name`, `text`.
-- **`StepView`**: `index`, `kind`, `display_name`, `text`, `members` (list of `MemberView`), `group`, `picked`,
-  `group_size`, `cost`, `duration`, `probs_before`, `probs_after`.
-- **`MemberView`**: `display_name`, `text`.
+- **`StepView`**: `index`, `kind` (`tests`, `consult` or `stop`), `display_name`, `tests` (list of
+  `StepTestView`), `text`, `cost`, `duration`, `probs_before`, `probs_after`.
+- **`StepTestView`**: `display_name`, `text`.
 - **`ExplainView`**: `text`.
 - **`DoctorsView`**: `total`, `doctors` (list of `DoctorView`).
 - **`DoctorView`**: `doctor_id`, `name`, `rated`, `last_rating_at`, `link_valid`.
@@ -611,7 +628,8 @@ The ratings download answers with `Content-Disposition: attachment; filename="ra
   `ratings` (list of `DoctorRatingView`).
 - **`DoctorRatingView`**: `doctor_id`, `doctor_name`, `scores`, `review`, `submitted_at`.
 
-The fields of `SessionView` and `StepView` carry the meaning of the CDSS session view and step dict. The questions of
+The fields of `SessionView` carry the meaning of the CDSS session view, and `StepView` is the step as the doctor sees
+it (section 6.2). The questions of
 `scores` are the values of `scores.question` in `DATA_MODEL.md`. The outcome label of a case is in the admin's
 `AdminCaseView` and `RatedCaseView` alone, and a link token in `DoctorLinkView` alone.
 
@@ -663,6 +681,7 @@ router's `Form`. Component state holds only what the screen itself changes.
 | `RatingCheck`  | `doctor/rating-check.ts` | The check of the rating form: every question answered                  |
 | `RatingForm`   | `doctor/rating-form.ts`  | The rating body, built from the submitted form                         |
 | `RiskFormat`   | `doctor/risk-format.ts`  | A predicted risk as a percentage                                       |
+| `StepWords`    | `doctor/step-words.ts`   | The label and the heading of a journey step                            |
 | `VisitOrder`   | `doctor/visit-order.ts`  | The survey's visits in order: a visit's neighbours, and which are open |
 | `AdminApi`     | `admin/admin-api.ts`     | One static method per admin endpoint, typed by the generated schema    |
 | `AdminSession` | `admin/admin-session.ts` | The admin secret of this browser tab                                   |
@@ -705,9 +724,10 @@ The doctor's paths are under `/d/:token`.
   A rated visit and the next one lead to their patient screen; a later one waits its turn.
 - **Patient** carries the arrows to the visit before and the visit after, each active when that visit is open.
   It shows the presentation and the baseline risk. Start journey leads to the journey screen.
-- **Journey** shows the revealed steps with their results and the risk after each. Next step reveals one step and
-  Run to the end reveals the rest; each replaces the address, so Back leaves the journey. Once the episode has
-  ended, Rate leads to the rating screen.
+- **Journey** shows the revealed steps with their results and the risk after each. A step of one test carries the
+  test's name as its heading; a step of several lists them under the name of the group, such as
+  "Initial analysis". Next step reveals one step and Run to the end reveals the rest; each replaces the address, so
+  Back leaves the journey. Once the episode has ended, Rate leads to the rating screen.
 - **Rating** asks about the test decisions first, then shows the explanation with its three questions and the
   review. A stored rating fills the form. `RatingCheck` runs before the form is sent, and a question's message
   leaves once it has its score. Submit leads to the visit after this one, and to home after the last.
@@ -747,7 +767,7 @@ The admin's paths are under `/admin`.
 | `Heading`      | `parts`        | A heading with the line under it                   | Both sides               |
 | `TopLine`      | `doctor-parts` | The way back, the visit's number, the visit arrows | Patient, journey, rating |
 | `Presentation` | `doctor-parts` | The `visible` sections of the case                 | Patient, journey, rating |
-| `StepCard`     | `doctor-parts` | One step: name, result, members, risk after it     | Journey, rating          |
+| `StepCard`     | `doctor-parts` | One step: its tests and results, risk after it     | Journey, rating          |
 | `RiskValue`    | `doctor-parts` | A predicted risk as a percentage                   | Patient, journey         |
 | `ScoreRow`     | `doctor-parts` | One question with its ten score buttons            | Rating                   |
 | `Tile`         | `admin-parts`  | A count under its label                            | Doctors                  |

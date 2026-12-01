@@ -132,7 +132,7 @@ const texts = {
 
 	'journey.back': 'Patient',
 	'journey.title': 'Patient journey',
-	'journey.intro': 'The system orders one test at a time, then stops and predicts.',
+	'journey.intro': 'The system orders tests step by step, then stops and predicts.',
 	'journey.onArrival': 'On arrival {{risk}}',
 	'journey.steps': 'On arrival {{risk}} · step {{step}}',
 	'journey.next': 'Next step',
@@ -142,11 +142,13 @@ const texts = {
 
 	'risk.predicted': 'Predicted {{target}}',
 
-	'step.acquire': 'Test',
-	'step.pick': 'Test chosen',
-	'step.send': 'Tests done',
+	'step.test': 'Test',
+	'step.tests': 'Tests done',
+	'step.testsCount': '{{count}} tests',
 	'step.consult': 'Consultation',
+	'step.consultTitle': 'LLM consultation',
 	'step.stop': 'Decision',
+	'step.stopTitle': 'Stop and predict',
 	'step.risk': 'Risk {{risk}}',
 	'step.noData': 'No findings recorded for this visit.',
 

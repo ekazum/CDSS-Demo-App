@@ -2,10 +2,11 @@
 import type { ReactNode } from 'react';
 import { Link, useParams, useRouteLoaderData } from 'react-router';
 import { DemoPaths } from '../demo-paths';
-import { DemoTexts, type DemoTextKey } from '../demo-texts';
+import { DemoTexts } from '../demo-texts';
 import { box, card, chip, smallLabel } from '../parts';
 import type { CaseView, SectionView, StepView } from './demo-api';
 import { RiskFormat } from './risk-format';
+import { StepWords } from './step-words';
 import { VisitOrder, type SurveyData } from './visit-order';
 
 // one column, as wide as a phone screen
@@ -57,26 +58,24 @@ export function Presentation({ sections }: { sections: SectionView[] }) {
 	);
 }
 
-const kindWords: Record<StepView['kind'], DemoTextKey> = { acquire: 'step.acquire', pick: 'step.pick', send: 'step.send', consult: 'step.consult', stop: 'step.stop' };
-
-// one step of the journey: its name, its result, its members and the risk after it
+// one step of the journey: its tests with their results, or its text, and the risk after it
 export function StepCard({ step }: { step: StepView }) {
+	const single = step.tests.length === 1;
 	return (
 		<article className={card}>
 			<div className="flex items-center gap-2.5">
 				<div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">{step.index}</div>
 				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-					<div className={smallLabel}>{DemoTexts.get(kindWords[step.kind])}</div>
-					<h2 className="m-0 text-base font-semibold">{step.display_name}</h2>
+					<div className={smallLabel}>{StepWords.label(step)}</div>
+					<h2 className="m-0 text-base font-semibold">{StepWords.heading(step)}</h2>
 				</div>
 				<div className="shrink-0 text-[13px] text-soft">{DemoTexts.fill('step.risk', { risk: RiskFormat.percent(step.probs_after) })}</div>
 			</div>
 			{step.text !== null && <div className="text-sm leading-normal whitespace-pre-line">{step.text}</div>}
-			{step.kind === 'acquire' && step.text === null && <div className="text-sm text-soft">{DemoTexts.get('step.noData')}</div>}
-			{step.members?.map(member => (
-				<div key={member.display_name} className="flex flex-col gap-0.5 text-sm leading-normal">
-					<div className="font-medium">{member.display_name}</div>
-					<div className="whitespace-pre-line text-soft">{member.text ?? DemoTexts.get('step.noData')}</div>
+			{step.tests.map(test => (
+				<div key={test.display_name} className="flex flex-col gap-0.5 text-sm leading-normal">
+					{!single && <div className="font-medium">{test.display_name}</div>}
+					<div className={`whitespace-pre-line ${single && test.text !== null ? '' : 'text-soft'}`}>{test.text ?? DemoTexts.get('step.noData')}</div>
 				</div>
 			))}
 		</article>

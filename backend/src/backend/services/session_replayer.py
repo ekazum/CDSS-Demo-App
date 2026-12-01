@@ -3,6 +3,9 @@
 A session is a case and the number of its steps revealed. The session id
 carries both, ``<row_id>-<revealed>``, so the server keeps no session and
 every request is answered from CDSS-data alone.
+
+The doctor sees each recorded step as tests done together, a consultation,
+or the decision. This module is the one place that reads the CDSS step dict.
 """
 
 import logging
@@ -18,6 +21,14 @@ logger = logging.getLogger(__name__)
 
 # Separator of the two parts of a session id.
 ID_SEPARATOR = "-"
+
+# Kinds of the CDSS step dict that reveal no test.
+CONSULT_KIND = "consult"
+STOP_KIND = "stop"
+# Kind of a step view that holds tests.
+TESTS_KIND = "tests"
+# Key of the CDSS step dict that lists the tests a step revealed.
+TESTS_KEY = "members"
 
 
 class SessionReplayer:
@@ -76,15 +87,15 @@ class SessionReplayer:
             raise NotFoundError(f"no explanation of case {episode['row_id']}")
         return str(account)
 
-    @staticmethod
-    def _view(episode: dict[str, Any], revealed: int) -> SessionView:
+    def _view(self, episode: dict[str, Any], revealed: int) -> SessionView:
         """The view of an episode with ``revealed`` of its recorded steps.
 
         Any: the episode row holds CDSS's decoded JSON snapshot.
         """
         snapshot = episode["snapshot"]
         recorded = snapshot["steps"]
-        steps = recorded[:revealed]
+        steps = [self._step(episode["row_id"], step)
+                 for step in recorded[:revealed]]
         ended = revealed == len(recorded)
         return SessionView.model_validate({
             "session_id": f"{episode['row_id']}{ID_SEPARATOR}{revealed}",
@@ -99,6 +110,35 @@ class SessionReplayer:
             "termination_cause": snapshot["termination_cause"] if ended else None,
             "target_names": snapshot["target_names"],
         })
+
+    @staticmethod
+    def _step(row_id: int, step: dict[str, Any]) -> dict[str, Any]:
+        """One recorded step as the doctor sees it.
+
+        A consultation and the decision keep their kind. Every other step is
+        a ``tests`` step holding the tests the CDSS step lists, under the
+        name CDSS gave the step. Raises ``ValueError`` for such a step that
+        lists no test. Any: the step is CDSS's decoded JSON.
+        """
+        kind = step["kind"]
+        tests: list[dict[str, Any]] = []
+        if kind not in (CONSULT_KIND, STOP_KIND):
+            kind = TESTS_KIND
+            tests = step.get(TESTS_KEY) or []
+            if not tests:
+                raise ValueError(
+                    f"step {step['index']} of case {row_id} lists no test")
+        return {
+            "index": step["index"],
+            "kind": kind,
+            "display_name": step.get("display_name") if tests else None,
+            "tests": tests,
+            "text": step.get("text") if kind == CONSULT_KIND else None,
+            "cost": step["cost"],
+            "duration": step["duration"],
+            "probs_before": step["probs_before"],
+            "probs_after": step["probs_after"],
+        }
 
     def _open(self, session_id: str) -> tuple[dict[str, Any], int]:
         """The episode and the number of steps revealed a session id names.
