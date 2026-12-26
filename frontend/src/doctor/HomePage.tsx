@@ -1,10 +1,11 @@
 /* The doctor's home: the progress through the survey, the way on, and the visits by number. */
-import { Link, useParams, useRouteLoaderData, type RouteObject } from 'react-router';
+import { Link, Navigate, useParams, useRouteLoaderData, type RouteObject } from 'react-router';
 import { DemoPaths } from '../demo-paths';
 import { DemoTexts } from '../demo-texts';
 import { box, card, mainButton } from '../parts';
 import { column } from './doctor-parts';
 import { VisitOrder, type SurveyData } from './visit-order';
+import { WelcomeSeen } from './welcome-seen';
 
 const cell = 'flex h-11 items-center justify-center rounded-lg text-[15px] font-semibold';
 
@@ -41,6 +42,10 @@ function HomeScreen() {
 	const { survey } = useRouteLoaderData('frame') as SurveyData;
 	const { token = '' } = useParams();
 	const t = DemoTexts.get;
+
+	// a new doctor meets the welcome first, once
+	if (survey.rated === 0 && !WelcomeSeen.has(token)) return <Navigate replace to={DemoPaths.welcome(token)} />;
+
 	const rated = DemoTexts.fill('home.rated', { rated: survey.rated, total: survey.total });
 	const share = survey.total === 0 ? 0 : Math.round(survey.rated * 100 / survey.total);
 	return (
@@ -73,6 +78,8 @@ function HomeScreen() {
 			</section>
 
 			<p className="m-0 text-[13px] leading-normal text-soft">{t('home.note')}</p>
+
+			<Link to={DemoPaths.welcome(token)} className="inline-flex min-h-11 items-center self-start text-[13px] font-medium text-primary hover:text-primary-dark">{t('welcome.homeLink')}</Link>
 		</div>
 	);
 }

@@ -1,10 +1,13 @@
-"""``AdminApi`` — the admin routes: doctors and links, the survey, the ratings export."""
+"""``AdminApi`` — the admin routes: doctors and links, the survey, the ratings export, the access tokens."""
 
 import logging
 
 from fastapi import APIRouter, Depends, Response
 
+from backend.auth.access_kind import AccessKind
 from backend.auth.link_authenticator import LinkAuthenticator
+from backend.models.access_token_view import AccessTokenView
+from backend.models.access_view import AccessView
 from backend.models.admin_ratings_view import AdminRatingsView
 from backend.models.admin_survey_view import AdminSurveyView
 from backend.models.doctor_body import DoctorBody
@@ -79,5 +82,15 @@ class AdminApi:
                 content=self._admin.ratings_csv(), media_type=CSV_MEDIA_TYPE,
                 headers={"Content-Disposition":
                          f'attachment; filename="{RATINGS_FILENAME}"'})
+
+        @router.get("/access")
+        def access() -> AccessView:
+            """When the valid upload token was made."""
+            return self._admin.access()
+
+        @router.post("/access/{kind}")
+        def new_access(kind: AccessKind) -> AccessTokenView:
+            """Make a new access token, which ends the earlier one; the answer carries it, this once."""
+            return self._admin.new_access(kind)
 
         return router

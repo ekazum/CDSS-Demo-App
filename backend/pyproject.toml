@@ -7,7 +7,7 @@ name = "backend"
 version = "0.1.0"
 description = "Demo application backend: sessions, survey, admin, ratings store"
 requires-python = ">=3.12"
-dependencies = ["ai-runtime[config]", "cdss-data", "fastapi", "pydantic>=2", "uvicorn"]
+dependencies = ["ai-runtime[config]", "cdss-data", "fastapi", "mcp>=2.3,<3", "pydantic>=2", "uvicorn"]
 
 [tool.uv.sources]
 cdss-data = { workspace = true }

@@ -3,7 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # The questions of the rating, in the order the form asks them.
-QUESTIONS = ("decisions", "faithful", "clinical", "complete")
+QUESTIONS = ("decisions", "faithful", "clinical")
 # Bounds of one score, inclusive.
 MIN_SCORE = 1
 MAX_SCORE = 10

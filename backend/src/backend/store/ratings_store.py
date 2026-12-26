@@ -1,12 +1,14 @@
-"""``RatingsStore`` — owner of ``ratings.db``: the doctors, the survey and the ratings.
+"""``RatingsStore`` — owner of ``ratings.db``: the doctors, the survey, the ratings and the access tokens.
 
 The backend process is the one writer of the file. A doctor is found by the
-SHA-256 hash of the link token; the token itself is never stored. The survey
+SHA-256 hash of the link token, and an access token by its hash the same way;
+no token itself is ever stored. The survey
 is one list of cases in one order, the same for every doctor. A rating is
 written as one ``ratings`` row and its ``scores`` rows in one transaction,
 replacing the doctor's earlier rating of the case.
 """
 
+import json
 import logging
 import sqlite3
 from collections import Counter
@@ -25,6 +27,8 @@ DOCTORS_TABLE = "doctors"
 SURVEY_TABLE = "survey_cases"
 RATINGS_TABLE = "ratings"
 SCORES_TABLE = "scores"
+ACCESS_TABLE = "access_tokens"
+UNDO_TABLE = "survey_undo"
 
 
 class RatingsStore(SqliteStore):
@@ -118,15 +122,55 @@ class RatingsStore(SqliteStore):
         Ratings of cases left out stay stored. Raises ``ValueError`` for a
         ``row_id`` listed twice.
         """
+        self._check_once(row_ids)
+        with self._lock, self._connect() as db:
+            self._write_survey(db, row_ids)
+        logger.info("RatingsStore: survey of %d cases.", len(row_ids))
+
+    def choose_survey(self, row_ids: list[int]) -> None:
+        """Make these cases the survey, keeping the earlier list for one undo, in one transaction.
+
+        Raises ``ValueError`` for a ``row_id`` listed twice.
+        """
+        self._check_once(row_ids)
+        with self._lock, self._connect() as db:
+            before = [int(row[0]) for row in db.execute(
+                f"SELECT row_id FROM {SURVEY_TABLE} ORDER BY position")]
+            db.execute(f"INSERT OR REPLACE INTO {UNDO_TABLE} (slot, row_ids) VALUES (1, ?)",
+                       (json.dumps(before),))
+            self._write_survey(db, row_ids)
+        logger.info("RatingsStore: survey of %d cases chosen; the earlier %d kept for undo.",
+                    len(row_ids), len(before))
+
+    def undo_survey(self) -> list[int] | None:
+        """Put back the survey kept by the last ``choose_survey``, once; return it.
+
+        ``None`` when no list is kept.
+        """
+        with self._lock, self._connect() as db:
+            found = db.execute(f"SELECT row_ids FROM {UNDO_TABLE} WHERE slot = 1").fetchone()
+            if found is None:
+                return None
+            row_ids = [int(row_id) for row_id in json.loads(found[0])]
+            self._write_survey(db, row_ids)
+            db.execute(f"DELETE FROM {UNDO_TABLE}")
+        logger.info("RatingsStore: survey of %d cases put back.", len(row_ids))
+        return row_ids
+
+    @staticmethod
+    def _check_once(row_ids: list[int]) -> None:
+        """Raise ``ValueError`` for a ``row_id`` listed twice."""
         repeated = sorted(row_id for row_id, count in Counter(row_ids).items() if count > 1)
         if repeated:
             raise ValueError(f"cases listed twice: {repeated}")
-        with self._lock, self._connect() as db:
-            db.execute(f"DELETE FROM {SURVEY_TABLE}")
-            db.executemany(
-                f"INSERT INTO {SURVEY_TABLE} (row_id, position) VALUES (?, ?)",
-                [(row_id, position) for position, row_id in enumerate(row_ids, start=1)])
-        logger.info("RatingsStore: survey of %d cases.", len(row_ids))
+
+    @staticmethod
+    def _write_survey(db: sqlite3.Connection, row_ids: list[int]) -> None:
+        """Replace the survey's rows with these cases, numbered from 1, within the caller's transaction."""
+        db.execute(f"DELETE FROM {SURVEY_TABLE}")
+        db.executemany(
+            f"INSERT INTO {SURVEY_TABLE} (row_id, position) VALUES (?, ?)",
+            [(row_id, position) for position, row_id in enumerate(row_ids, start=1)])
 
     def survey(self) -> list[int]:
         """The survey's cases, in ``position`` order."""
@@ -183,6 +227,37 @@ class RatingsStore(SqliteStore):
                              scores=scores.get((int(row[0]), int(row[1])), {}),
                              review=row[2], submitted_at=str(row[3]))
                 for row in rows]
+
+    def set_access(self, kind: str, token_hash: str) -> str:
+        """Record the hash of a new access token of ``kind``, ending the earlier one.
+
+        Returns the time it was made. Raises ``ValueError`` for a
+        ``token_hash`` already recorded.
+        """
+        created_at = self._now()
+        try:
+            with self._lock, self._connect() as db:
+                db.execute(
+                    f"INSERT OR REPLACE INTO {ACCESS_TABLE} (kind, token_hash, created_at) "
+                    f"VALUES (?, ?, ?)", (kind, token_hash, created_at))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("this access token is already recorded") from error
+        logger.info("RatingsStore: a new %s token.", kind)
+        return created_at
+
+    def access_kind(self, token_hash: str) -> str | None:
+        """The kind of the valid access token with this hash; ``None`` for an unknown hash."""
+        with self._connect() as db:
+            found = db.execute(
+                f"SELECT kind FROM {ACCESS_TABLE} WHERE token_hash = ?",
+                (token_hash,)).fetchone()
+        return None if found is None else str(found[0])
+
+    def access(self) -> dict[str, str]:
+        """When the valid token of each kind was made, by kind."""
+        with self._connect() as db:
+            return {str(kind): str(created_at) for kind, created_at in db.execute(
+                f"SELECT kind, created_at FROM {ACCESS_TABLE}")}
 
     @staticmethod
     def _now() -> str:

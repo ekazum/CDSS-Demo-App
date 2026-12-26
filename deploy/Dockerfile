@@ -24,18 +24,24 @@ RUN apt-get update \
 WORKDIR /app
 
 # The uv workspace: the root pyproject.toml names every member, so each is present.
-COPY pyproject.toml ./
+# uv.lock pins every package, so each build installs the same versions.
+COPY pyproject.toml uv.lock ./
 COPY cdss-data ./cdss-data
 COPY data-builder ./data-builder
+COPY lab-mcp ./lab-mcp
 COPY analysis ./analysis
 COPY backend ./backend
-RUN uv sync --package backend --no-dev
+RUN uv sync --package backend --no-dev --locked
 
 COPY deploy/backend.container.yaml ./deploy/backend.container.yaml
 COPY --from=frontend /frontend/dist ./frontend/dist
 
-# The application runs as an unprivileged user.
-RUN useradd --create-home app
+# The application runs as an unprivileged user, number 1000 like the VM's first user, who owns the deployment
+# folder, so an upload can write to the CDSS-data folder mounted from it. It owns both data folders, so a new
+# Docker volume mounted there is writable by it.
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /data/cdss /data/ratings \
+    && chown app:app /data/cdss /data/ratings
 USER app
 
 EXPOSE 8010

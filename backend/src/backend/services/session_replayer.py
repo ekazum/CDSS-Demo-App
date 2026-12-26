@@ -4,8 +4,13 @@ A session is a case and the number of its steps revealed. The session id
 carries both, ``<row_id>-<revealed>``, so the server keeps no session and
 every request is answered from CDSS-data alone.
 
-The doctor sees each recorded step as tests done together, a consultation,
-or the decision. This module is the one place that reads the CDSS step dict.
+The doctor sees each step as the tests of one call of a sub-policy, a
+consultation, or the decision. CDSS's hierarchical agent records each test
+as an ``acquire`` step of its own; the tests one call of a sub-policy
+ordered share its ``call`` and carry the sub-policy's name in ``group``,
+such as "Initial analysis". They make one step of the doctor's journey,
+under that name. A step of an earlier CDSS format lists its tests under
+``members``. This module is the one place that reads the CDSS step dict.
 """
 
 import logging
@@ -16,19 +21,26 @@ from cdss_data import CdssDataStore
 from backend.errors.conflict_error import ConflictError
 from backend.errors.not_found_error import NotFoundError
 from backend.models.session_view import SessionView
+from backend.services.journey_summary import JourneySummary
 
 logger = logging.getLogger(__name__)
 
 # Separator of the two parts of a session id.
 ID_SEPARATOR = "-"
+# Most digits either part of a session id may hold.
+MAX_ID_DIGITS = 18
 
 # Kinds of the CDSS step dict that reveal no test.
 CONSULT_KIND = "consult"
 STOP_KIND = "stop"
 # Kind of a step view that holds tests.
 TESTS_KIND = "tests"
-# Key of the CDSS step dict that lists the tests a step revealed.
+# Key of the CDSS step dict that lists the tests a step revealed, in the format where one step holds several.
 TESTS_KEY = "members"
+# Key of the CDSS step dict that numbers the call of a sub-policy that ordered the test.
+CALL_KEY = "call"
+# Key of the CDSS step dict that names the sub-policy that ordered the test, such as "Initial analysis".
+GROUP_KEY = "group"
 
 
 class SessionReplayer:
@@ -41,17 +53,19 @@ class SessionReplayer:
     def start(self, row_id: int) -> SessionView:
         """The session of a case with no step revealed: the presentation.
 
-        Raises ``NotFoundError`` for a ``row_id`` CDSS-data holds no episode of.
+        Raises ``NotFoundError`` for a ``row_id`` CDSS-data holds no episode of,
+        and ``ValueError`` for an episode with a step that lists no test.
         """
-        return self._view(self._episode(row_id), 0)
+        episode = self._episode(row_id)
+        return self._view(episode, self._journey(episode), 0)
 
     def view(self, session_id: str) -> SessionView:
         """The session as it stands.
 
         Raises ``NotFoundError`` for an id that names no session.
         """
-        episode, revealed = self._open(session_id)
-        return self._view(episode, revealed)
+        episode, journey, revealed = self._open(session_id)
+        return self._view(episode, journey, revealed)
 
     def step(self, session_id: str) -> SessionView:
         """The session with one more step revealed, under its new id.
@@ -59,10 +73,36 @@ class SessionReplayer:
         Raises ``NotFoundError`` for an id that names no session and
         ``ConflictError`` once the episode has ended.
         """
-        episode, revealed = self._open(session_id)
-        if revealed >= len(episode["snapshot"]["steps"]):
+        episode, journey, revealed = self._open(session_id)
+        if revealed >= len(journey):
             raise ConflictError(f"the episode of session {session_id} has ended")
-        return self._view(episode, revealed + 1)
+        return self._view(episode, journey, revealed + 1)
+
+    def step_count(self, row_id: int) -> int:
+        """How many steps the doctor sees in the journey of a case.
+
+        Raises ``NotFoundError`` for a ``row_id`` CDSS-data holds no episode of.
+        """
+        return len(self._journey(self._episode(row_id)))
+
+    def summary(self, row_id: int) -> JourneySummary:
+        """The journey of a case in the terms the cdss-survey MCP chooses by.
+
+        Raises ``NotFoundError`` for a ``row_id`` CDSS-data holds no episode of.
+        """
+        episode = self._episode(row_id)
+        journey = self._journey(episode)
+        tests = [test for step in journey for test in step["tests"]]
+        sub_policies = sorted({str(step[GROUP_KEY]) for step in episode["snapshot"]["steps"]
+                               if step.get(GROUP_KEY)})
+        final = journey[-1]["probs_after"] if journey else episode["snapshot"]["baseline_probs"]
+        return JourneySummary(
+            steps=len(journey),
+            tests=len(tests),
+            sub_policies=tuple(sub_policies),
+            final_risk=float(final[0]),
+            test_text=" ".join(str(test.get("text") or "") for test in tests),
+        )
 
     def row_id(self, session_id: str) -> int:
         """The case a session id names.
@@ -78,8 +118,8 @@ class SessionReplayer:
         episode without an explanation, and ``ConflictError`` while the
         episode can still advance.
         """
-        episode, revealed = self._open(session_id)
-        if revealed < len(episode["snapshot"]["steps"]):
+        episode, journey, revealed = self._open(session_id)
+        if revealed < len(journey):
             raise ConflictError(
                 f"the episode of session {session_id} can still advance")
         account = episode["account"]
@@ -87,16 +127,15 @@ class SessionReplayer:
             raise NotFoundError(f"no explanation of case {episode['row_id']}")
         return str(account)
 
-    def _view(self, episode: dict[str, Any], revealed: int) -> SessionView:
-        """The view of an episode with ``revealed`` of its recorded steps.
+    @staticmethod
+    def _view(episode: dict[str, Any], journey: list[dict[str, Any]], revealed: int) -> SessionView:
+        """The view of an episode with ``revealed`` of its steps.
 
         Any: the episode row holds CDSS's decoded JSON snapshot.
         """
         snapshot = episode["snapshot"]
-        recorded = snapshot["steps"]
-        steps = [self._step(episode["row_id"], step)
-                 for step in recorded[:revealed]]
-        ended = revealed == len(recorded)
+        steps = journey[:revealed]
+        ended = revealed == len(journey)
         return SessionView.model_validate({
             "session_id": f"{episode['row_id']}{ID_SEPARATOR}{revealed}",
             "row_id": episode["row_id"],
@@ -111,51 +150,96 @@ class SessionReplayer:
             "target_names": snapshot["target_names"],
         })
 
-    @staticmethod
-    def _step(row_id: int, step: dict[str, Any]) -> dict[str, Any]:
-        """One recorded step as the doctor sees it.
+    def _journey(self, episode: dict[str, Any]) -> list[dict[str, Any]]:
+        """The doctor's steps of an episode, numbered from 1: its recorded steps, those of one call joined.
 
-        A consultation and the decision keep their kind. Every other step is
-        a ``tests`` step holding the tests the CDSS step lists, under the
-        name CDSS gave the step. Raises ``ValueError`` for such a step that
-        lists no test. Any: the step is CDSS's decoded JSON.
+        Any: the episode row holds CDSS's decoded JSON snapshot.
         """
-        kind = step["kind"]
+        rounds = self._rounds(episode["snapshot"]["steps"])
+        return [self._step(episode["row_id"], number, recorded)
+                for number, recorded in enumerate(rounds, start=1)]
+
+    @staticmethod
+    def _rounds(recorded: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+        """The recorded steps in the rounds the doctor sees.
+
+        A run of test steps of one ``call`` of a sub-policy is one round;
+        every other step is a round of its own. Any: a step is CDSS's decoded
+        JSON.
+        """
+        rounds: list[list[dict[str, Any]]] = []
+        for step in recorded:
+            call = step.get(CALL_KEY)
+            previous = rounds[-1][-1] if rounds else None
+            if (call is not None and previous is not None and previous.get(CALL_KEY) == call
+                    and step["kind"] not in (CONSULT_KIND, STOP_KIND)
+                    and previous["kind"] not in (CONSULT_KIND, STOP_KIND)):
+                rounds[-1].append(step)
+            else:
+                rounds.append([step])
+        return rounds
+
+    @staticmethod
+    def _step(row_id: int, number: int, recorded: list[dict[str, Any]]) -> dict[str, Any]:
+        """One round of recorded steps as the doctor sees it, as step ``number``.
+
+        A consultation and the decision keep their kind. Every other round is
+        a ``tests`` step: the tests a recorded step lists under ``members``,
+        under that step's name, or else the test of each recorded step, under
+        the name of the sub-policy that ordered them when there is one. The
+        cost and the time are the sums of the round, the risk before is its
+        first step's and the risk after its last step's. Raises ``ValueError``
+        for a round that names no test. Any: a step is CDSS's decoded JSON.
+        """
+        first, last = recorded[0], recorded[-1]
+        kind = first["kind"]
         tests: list[dict[str, Any]] = []
+        name = None
         if kind not in (CONSULT_KIND, STOP_KIND):
             kind = TESTS_KIND
-            tests = step.get(TESTS_KEY) or []
+            if first.get(TESTS_KEY):
+                tests = first[TESTS_KEY]
+                name = first.get("display_name")
+            else:
+                tests = [{"display_name": step["display_name"], "text": step.get("text")}
+                         for step in recorded if step.get("display_name")]
+                name = first.get(GROUP_KEY) or first.get("display_name")
             if not tests:
                 raise ValueError(
-                    f"step {step['index']} of case {row_id} lists no test")
+                    f"step {first['index']} of case {row_id} names no test")
         return {
-            "index": step["index"],
+            "index": number,
             "kind": kind,
-            "display_name": step.get("display_name") if tests else None,
+            "display_name": name if tests else None,
             "tests": tests,
-            "text": step.get("text") if kind == CONSULT_KIND else None,
-            "cost": step["cost"],
-            "duration": step["duration"],
-            "probs_before": step["probs_before"],
-            "probs_after": step["probs_after"],
+            "text": first.get("text") if kind == CONSULT_KIND else None,
+            "cost": sum(step["cost"] for step in recorded),
+            "duration": sum(step["duration"] for step in recorded),
+            "probs_before": first["probs_before"],
+            "probs_after": last["probs_after"],
         }
 
-    def _open(self, session_id: str) -> tuple[dict[str, Any], int]:
-        """The episode and the number of steps revealed a session id names.
+    def _open(self, session_id: str) -> tuple[dict[str, Any], list[dict[str, Any]], int]:
+        """The episode, the doctor's steps, and the number of them revealed, of a session id.
 
         Any: the episode row holds CDSS's decoded JSON snapshot.
         """
         row_id, revealed = self._parse(session_id)
         episode = self._episode(row_id)
-        if revealed > len(episode["snapshot"]["steps"]):
+        journey = self._journey(episode)
+        if revealed > len(journey):
             raise NotFoundError(f"no session {session_id}")
-        return episode, revealed
+        return episode, journey, revealed
 
     @staticmethod
     def _parse(session_id: str) -> tuple[int, int]:
         """The ``row_id`` and the number of steps revealed a session id names."""
         row_part, separator, revealed_part = session_id.rpartition(ID_SEPARATOR)
-        if not separator or not row_part.isdigit() or not revealed_part.isdigit():
+        parts = (row_part, revealed_part)
+        # ASCII digits only: isdigit alone also accepts characters int() rejects.
+        if not separator or not all(
+                part.isascii() and part.isdigit() and len(part) <= MAX_ID_DIGITS
+                for part in parts):
             raise NotFoundError(f"no session {session_id}")
         return int(row_part), int(revealed_part)
 

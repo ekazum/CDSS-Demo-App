@@ -54,6 +54,12 @@ class BackendConfig(YamlConfig):
     # Directory of the built frontend: index.html and its assets.
     BACKEND_STATIC_DIR: str = "frontend/dist"
 
+    # Whether the application serves its API description: /openapi.json, /docs and /redoc.
+    BACKEND_API_DOCS: bool = False
+
+    # Largest cdss-data.db an upload may send, in megabytes (1-2000).
+    BACKEND_UPLOAD_MAX_MB: int = 200
+
     @field_validator("BACKEND_HOST", "BACKEND_DATA_DIR", "BACKEND_RATINGS_DIR",
                      "BACKEND_STATIC_DIR")
     @classmethod
@@ -67,6 +73,13 @@ class BackendConfig(YamlConfig):
     def _valid_port(cls, value: int) -> int:
         if not 1 <= value <= 65535:
             raise ValueError(f"BACKEND_PORT must be 1-65535; got {value}")
+        return value
+
+    @field_validator("BACKEND_UPLOAD_MAX_MB")
+    @classmethod
+    def _valid_upload_size(cls, value: int) -> int:
+        if not 1 <= value <= 2000:
+            raise ValueError(f"BACKEND_UPLOAD_MAX_MB must be 1-2000; got {value}")
         return value
 
     @property
@@ -83,6 +96,11 @@ class BackendConfig(YamlConfig):
     def static_dir(self) -> Path:
         """The directory of the built frontend."""
         return Path(self.BACKEND_STATIC_DIR)
+
+    @property
+    def upload_max_bytes(self) -> int:
+        """The largest upload, in bytes."""
+        return self.BACKEND_UPLOAD_MAX_MB * 1024 * 1024
 
     @property
     def admin_secret(self) -> str | None:

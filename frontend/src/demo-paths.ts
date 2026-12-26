@@ -4,6 +4,10 @@ export class DemoPaths {
 		return `/d/${token}`;
 	}
 
+	static welcome(token: string): string {
+		return `/d/${token}/welcome`;
+	}
+
 	static patient(token: string, rowId: number): string {
 		return `/d/${token}/case/${rowId}`;
 	}

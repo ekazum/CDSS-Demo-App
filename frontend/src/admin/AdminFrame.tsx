@@ -1,4 +1,4 @@
-/* What every admin screen sits in: the top bar with the three screens, the ratings download and the sign-out. */
+/* What every admin screen sits in: the top bar with the four screens, the ratings download and the sign-out. */
 import { NavLink, Outlet, ScrollRestoration, useNavigate, useRevalidator } from 'react-router';
 import { DemoTexts } from '../demo-texts';
 import { AdminApi } from './admin-api';
@@ -27,6 +27,7 @@ export function AdminFrame() {
 						<NavLink to={AdminPaths.doctors()} end className={tab}>{t('admin.nav.doctors')}</NavLink>
 						<NavLink to={AdminPaths.survey()} className={tab}>{t('admin.nav.survey')}</NavLink>
 						<NavLink to={AdminPaths.ratings()} className={tab}>{t('admin.nav.ratings')}</NavLink>
+						<NavLink to={AdminPaths.access()} className={tab}>{t('admin.nav.access')}</NavLink>
 					</nav>
 				</div>
 				<div className="flex flex-wrap gap-2.5">

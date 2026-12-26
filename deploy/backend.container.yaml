@@ -14,3 +14,9 @@ BACKEND_RATINGS_DIR: "/data/ratings"
 
 # Directory of the built frontend: index.html and its assets.
 BACKEND_STATIC_DIR: "/app/frontend/dist"
+
+# Whether the application serves its API description: /openapi.json, /docs and /redoc.
+BACKEND_API_DOCS: false
+
+# Largest cdss-data.db an upload may send, in megabytes (1-2000).
+BACKEND_UPLOAD_MAX_MB: 200

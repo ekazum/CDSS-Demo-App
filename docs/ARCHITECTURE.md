@@ -22,15 +22,17 @@ judge. A journey is one emergency department (ED) visit: the agent orders tests 
 admission.
 
 The system spans three places. In the lab, the data-builder turns one stored CDSS run into CDSS-data, a single
-database file. On a cloud VM, the demo application serves CDSS-data to the doctors and the administrator and stores
-the ratings. Back in the lab, the analysis compares the ratings with the judge.
+database file, and the file is uploaded to the VM: with the admin's Upload button, or by Claude in the lab through
+the `cdss-upload` MCP server. On a cloud VM, the demo application keeps every run it receives, serves the active one
+to the doctors and the administrator, and stores the ratings. Back in the lab, the analysis compares the ratings with
+the judge.
 
 ```text
-LAB (GPU)                                     VM (Docker)                          BROWSER
+LAB (GPU)                                              VM (Docker)                   BROWSER
 
-stored CDSS run -> data-builder -> cdss-data.db -> demo application <-----------> doctors, administrator
-                                                        |
-analysis <------------- ratings CSV <-------------- ratings.db
+stored CDSS run -> data-builder -> cdss-data.db -- upload --> demo application <---> doctors, administrator
+                         (Upload button or cdss-upload)              |
+analysis <------------- ratings CSV <-------------------------- ratings.db
 ```
 
 The database tables are in `DATA_MODEL.md`, the modules and the HTTP API in `DETAILED_DESIGN.md`, and the
@@ -44,9 +46,11 @@ configuration keys in `CONFIGURATION.md`.
 |---------------|----------------|----------------------------------------------------------------------------------|
 | data-builder  | Lab, GPU       | Selects ED visits, rolls, explains and judges their episodes, writes CDSS-data   |
 | CDSS-data     | `cdss-data.db` | Recorded cases: presentation, journey, predicted risk, explanation, judge scores |
-| Backend       | VM             | Replays cases, runs the survey and the admin functions, owns the ratings store   |
-| Frontend      | Browser        | The home, patient, journey and rating screens, on phone and PC                   |
-| Ratings store | `ratings.db`   | The doctors, the survey's cases and the ratings                                  |
+| Backend       | VM             | Replays cases, runs the survey and the admin functions, receives and keeps runs  |
+| Frontend      | Browser        | The doctor's screens on phone and PC, and the admin's screens                    |
+| Ratings store | `ratings.db`   | The doctors, the survey's cases, the ratings and the hashes of the access tokens |
+| lab-mcp       | Lab            | `cdss-upload`, the MCP server through which Claude in the lab uploads CDSS-data  |
+| cdss-survey   | VM, `/mcp`     | The MCP server through which Claude counts the visits and chooses the survey     |
 | Analysis      | Lab            | Joins the exported ratings with the judge scores and reports their agreement     |
 
 ### data-builder
@@ -70,12 +74,24 @@ rated case stays open, and the doctor returns to it and changes its rating. The 
 links, choose the survey's cases among the cases of CDSS-data, show the progress of each doctor, and export the
 ratings as CSV.
 
+The backend receives a new CDSS-data over HTTPS and checks it before anything changes. It keeps every run it receives
+as a file of its own and never replaces or deletes one. The run it serves, the active run, is a copy of one of them. A
+new run becomes active unless a doctor already rated one of its cases under another run: a rating names its case by
+`row_id` alone, so it would then stand beside an explanation the doctor never saw. Such a run is kept, not activated.
+
+### lab-mcp
+
+`cdss-upload` is an MCP server that Claude in the lab starts over stdio. Its one tool takes the path of a
+`cdss-data.db` and sends the file to the backend's upload route with the upload token, both read from the lab's disk.
+Claude names the file and gets back the run's name, its counts and whether it became active; the file's content and
+the token never pass through Claude.
+
 ### Frontend
 
 The frontend presents a case in the order a doctor meets a patient: the presentation (demographics, history, chief
 complaint, triage), then the journey one step at a time with the predicted risk, then the rating. The rating asks
-about the test decisions first, then shows the explanation with its three questions: whether it is faithful to the
-journey, clinically correct, and complete. Each answer is a score from 1 to 10, followed by a free-text review.
+about the test decisions first, then shows the explanation with its two questions: whether it is faithful to the
+journey and clinically correct. Each answer is a score from 1 to 10, followed by a free-text review.
 
 ---
 
@@ -86,7 +102,15 @@ journey, clinically correct, and complete. Each answer is a score from 1 to 10, 
 1. The data-builder selects the ED visits from the test split of the stored run.
 2. The CDSS inference component rolls each visit to the end of its episode.
 3. Each episode is explained and the explanation is judged; the CDSS explanation store records both.
-4. The data-builder adds the run identity and the case rows, and `cdss-data.db` is copied to the VM.
+4. The data-builder adds the run identity and the case rows.
+
+**Upload a run**
+
+1. The administrator picks `cdss-data.db` on the Survey screen and presses Upload, or tells Claude in the lab to
+   upload it, and `cdss-upload` sends it.
+2. The backend checks the file, keeps its run, and makes it active unless one of its cases was rated under another
+   run.
+3. The administrator chooses the new run's cases for the survey.
 
 **Rate a patient**
 
@@ -120,6 +144,8 @@ the CDSS-data store, one class on ai-runtime's `SqliteStore`.
 - **Backend → `cdss-data`, ai-runtime.** The backend reads CDSS-data through the shared package and owns the ratings
   store, a second `SqliteStore`.
 - **Frontend → Backend.** The frontend's types are generated from the backend's API schema.
+- **lab-mcp → Backend, MCP SDK.** `cdss-upload` calls the upload route over HTTPS and serves Claude through the MCP
+  Python SDK. It runs in a virtual environment of its own in the lab, apart from the CDSS environment.
 - **Analysis → `cdss-data`.** The analysis reads the judge scores through the shared package and the ratings from
   the CSV.
 - **`cdss-data` → ai-runtime.** The workspace pins the ai-runtime version CDSS runs on.
@@ -142,6 +168,7 @@ CDSS-data is the single interface between the lab and the VM.
 | `openapi-typescript`              | Frontend       | API types generated from the backend's schema               |
 | Docker                            | Deployment     | One image of backend and frontend, identical everywhere     |
 | Caddy                             | Deployment     | HTTPS termination with automatic certificates               |
+| MCP Python SDK                    | lab-mcp        | The `cdss-upload` server, started by Claude over stdio      |
 | pytest                            | Tests          | Unit and API tests                                          |
 
 ---
@@ -152,9 +179,21 @@ CDSS-data is the single interface between the lab and the VM.
 - **Doctor access.** A personal link carries a long random token, stored hashed and revocable per doctor. Patient
   data is served to requests that carry a valid token.
 - **Administrator access.** The admin functions require a separate admin secret, held in the VM's environment.
-- **VM.** The firewall opens ports 80 and 443. SSH uses key login from the administrator's address.
-- **Data at rest.** Both database files live in Docker volumes outside the served folder, on the VM's encrypted disk.
-- **Backup.** `ratings.db` is copied off the VM on a schedule.
+- **Upload access.** The upload route takes the upload token or the admin secret. The upload token does nothing else;
+  the administrator makes it on the Access screen, sees it once, and a new one ends the earlier one. The server keeps
+  its hash alone, and pauses every upload for 15 minutes after 10 refused tries.
+- **Uploaded files.** A file is checked before it is used: a SQLite file within the size limit, undamaged, without
+  triggers or views, with the four tables, the run identity, and an explanation and judge scores for every case.
+  Nothing on the server is replaced or deleted by an upload.
+- **Claude choosing visits.** `cdss-survey` takes the Claude token alone, made on the Access screen, and answers in
+  numbers and ranges, never a visit's text or id.
+- **Claude in the lab.** `cdss-upload` takes a path at most from Claude; the file and the token go from the lab's
+  disk to the server, and Claude gets back counts that name no case.
+- **VM.** The firewall opens ports 80 and 443. SSH uses key login from the administrator's address, and the
+  deployment scripts set that address before each connection.
+- **Data at rest.** `ratings.db` lives in a Docker volume, and `cdss-data.db` with the kept runs in the deployment
+  folder, all outside the served folder, on the VM's encrypted disk.
+- **Backup.** `ratings.db` is copied off the VM to the administrator's PC with `backup_ratings.cmd`.
 - **Identifiers.** A case is identified by `row_id`, the de-identified ED stay id of MIMIC-IV-ED. It is the only
   patient identifier in CDSS-data and in the ratings.
 - **Data use.** CDSS-data holds MIMIC-IV content, so each doctor holds PhysioNet credentials before receiving a link.
@@ -170,6 +209,7 @@ CDSS-data is the single interface between the lab and the VM.
 - **Cloud agnostic.** One Docker image and two files run alike on a PC, a lab server and any cloud VM.
 - **One key.** `row_id` identifies an ED visit in CDSS, in CDSS-data, in the ratings and in the analysis.
 - **CDSS's own format.** CDSS-data is the CDSS explanation store with two tables added, so CDSS code writes it.
+- **Nothing replaced.** Every run received is kept, and a rated case never meets another run's explanation.
 
 ---
 
@@ -196,10 +236,14 @@ CDSS-Demo-App/
 │   ├── pyproject.toml
 │   ├── src/analysis/
 │   └── tests/
+├── lab-mcp/                   # lab: the cdss-upload MCP server
+│   ├── pyproject.toml
+│   ├── config/
+│   └── src/lab_mcp/
 ├── frontend/                  # React application in TypeScript
 │   ├── package.json
 │   └── src/
-├── deploy/                    # Dockerfile, compose file, Caddyfile
+├── deploy/                    # Dockerfile, compose files, Caddyfile, VM scripts
 └── docs/
     ├── ARCHITECTURE.md
     ├── DATA_MODEL.md
@@ -211,10 +255,31 @@ CDSS-Demo-App/
 
 ## 9. Deployment
 
-**Lab.** The data-builder runs as one job in the CDSS environment and produces `cdss-data.db`.
+**Lab.** The data-builder runs as one job in the CDSS environment and produces `cdss-data.db`. `cdss-upload` is
+installed once in a virtual environment of its own and added to Claude's MCP servers; the upload token is saved in
+`~/.cdss-upload-token`, readable by its owner alone. The commands are in section 8 of `DETAILED_DESIGN.md`.
 
-**VM.** One Linux VM runs two containers under Docker: Caddy and the demo application. `cdss-data.db` is mounted
-read-only, and `ratings.db` lives on a Docker volume. The first deployment is an Azure `Standard_B1s` VM, reached by
-its Azure DNS name `<label>.<region>.cloudapp.azure.com`.
+**VM.** One Linux VM runs two containers under Docker: Caddy and the demo application. Caddy serves HTTPS on the
+VM's public name and obtains its certificate itself. The data folder of the deployment folder `/srv/cdss-demo` is
+mounted for the application to write: `cdss-data.db`, the kept runs in `runs/`, and uploads being checked in
+`incoming/`. The application runs as user 1000, the VM's first user, who owns the folder. `ratings.db` lives on a
+Docker volume. The first deployment is an Azure
+`Standard_B2ats_v2` VM in `israelcentral`, reached by its Azure DNS name `<label>.<region>.cloudapp.azure.com`.
+
+The image is built on the administrator's PC and loaded on the VM, so the VM holds no source code. The scripts are in
+`deploy/` and run on the PC, with the Azure CLI signed in:
+
+| Script                | Does                                                                               |
+|-----------------------|------------------------------------------------------------------------------------|
+| `vm_settings.cmd`     | The settings the scripts share: resource group, VM name, region, size, public name |
+| `azure_create_vm.cmd` | Creates the VM with Docker, its public name, ports 80 and 443, and SSH for this PC |
+| `deploy_to_vm.cmd`    | Builds the image, copies it with the configuration and the secret, starts the demo |
+| `backup_ratings.cmd`  | Fetches a consistent copy of `ratings.db` into `ratings-backups/`                  |
+| `vm_open_ssh.cmd`     | Sets the SSH firewall rule to the PC's current address; the other scripts call it  |
+
+`deploy/.env.vm` holds the admin secret of the VM and stays out of git; the first run of `deploy_to_vm.cmd` creates
+it and opens it for the password. `deploy_to_vm.cmd` sends `data/cdss-data.db` along, and the VM takes it only while
+it holds no CDSS-data; after that a new run reaches the VM by upload. The script runs again for every new version of
+the application; the CDSS-data, the kept runs, the ratings volume and the certificate stay.
 
 **PC.** The same image runs locally for testing, with the same two files.

@@ -260,6 +260,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Access
+         * @description When the valid upload token was made.
+         */
+        get: operations["access_api_admin_access_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Access
+         * @description Make a new access token, which ends the earlier one; the answer carries it, this once.
+         */
+        post: operations["new_access_api_admin_access__kind__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload
+         * @description Receive a ``cdss-data.db`` as the request body; keep its run, and make it active when that is safe.
+         */
+        put: operations["upload_api_upload_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -285,12 +345,42 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccessKind
+         * @description The kinds of access token; each kind has at most one valid token.
+         * @enum {string}
+         */
+        AccessKind: "upload" | "claude";
+        /**
+         * AccessTokenView
+         * @description The kind of the new token, the token, and when it was made.
+         *
+         *     Returned this once; the server keeps the token's hash alone.
+         */
+        AccessTokenView: {
+            kind: components["schemas"]["AccessKind"];
+            /** Token */
+            token: string;
+            /** Created At */
+            created_at: string;
+        };
+        /**
+         * AccessView
+         * @description When the valid upload token and the valid Claude token were made; ``None`` while there is none.
+         */
+        AccessView: {
+            /** Upload Created At */
+            upload_created_at: string | null;
+            /** Claude Created At */
+            claude_created_at: string | null;
+        };
+        /**
          * AdminCaseView
          * @description A case: what the admin chooses by, its place in the survey and its ratings.
          *
          *     ``position`` is ``None`` outside the survey. ``rated_by`` counts the
          *     doctors who rated the case. ``label`` is the outcome, which only the
-         *     admin routes carry.
+         *     admin routes carry. ``words`` counts the words of the presentation the
+         *     doctor reads before the journey.
          */
         AdminCaseView: {
             /** Row Id */
@@ -305,6 +395,8 @@ export interface components {
             panels_recorded: number;
             /** Step Count */
             step_count: number;
+            /** Words */
+            words: number;
             /** Label */
             label: number;
             /** Position */
@@ -580,8 +672,9 @@ export interface components {
          * @description What was done at one step, what it returned, and the risk around it.
          *
          *     ``tests`` lists the tests of a ``tests`` step and is empty for the other
-         *     kinds. ``display_name`` is the name of that step's group of tests, such
-         *     as "Initial analysis", and ``None`` when the step has none. ``text`` is
+         *     kinds. ``display_name`` is the name of the sub-policy whose call ordered
+         *     the tests, such as "Initial analysis", or the test's own name for a single
+         *     test; ``None`` for the other kinds. ``text`` is
          *     the answer of a consultation and ``None`` otherwise.
          */
         StepView: {
@@ -644,6 +737,30 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * UploadView
+         * @description The run of the uploaded file, its size, and whether it became the active run.
+         *
+         *     ``visits`` counts its cases and ``positive`` those whose label is 1.
+         *     ``reason`` says why a stored run did not become active; it is ``None``
+         *     when it did. The answer names no case.
+         */
+        UploadView: {
+            /** Run Id */
+            run_id: string;
+            /** Run Label */
+            run_label: string;
+            /** Visits */
+            visits: number;
+            /** Positive */
+            positive: number;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Active */
+            active: boolean;
+            /** Reason */
+            reason: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1178,6 +1295,105 @@ export interface operations {
                 };
                 content: {
                     "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    access_api_admin_access_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    new_access_api_admin_access__kind__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                kind: components["schemas"]["AccessKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessTokenView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_upload_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadView"];
                 };
             };
             /** @description Validation Error */

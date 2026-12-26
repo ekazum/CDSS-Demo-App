@@ -8,7 +8,8 @@ class AdminCaseView(BaseModel):
 
     ``position`` is ``None`` outside the survey. ``rated_by`` counts the
     doctors who rated the case. ``label`` is the outcome, which only the
-    admin routes carry.
+    admin routes carry. ``words`` counts the words of the presentation the
+    doctor reads before the journey.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -19,6 +20,7 @@ class AdminCaseView(BaseModel):
     chief_complaint: str | None
     panels_recorded: int
     step_count: int
+    words: int
     label: int
     position: int | None
     rated_by: int

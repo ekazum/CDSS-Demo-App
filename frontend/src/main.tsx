@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, redirect, RouterProvider } from 'react-router';
 import { AdminPaths } from './admin/admin-paths';
 import { AdminSession } from './admin/admin-session';
+import { adminAccessRoute } from './admin/AdminAccessPage';
 import { adminDoctorsRoute } from './admin/AdminDoctorsPage';
 import { AdminFrame } from './admin/AdminFrame';
 import { adminRatingsRoute } from './admin/AdminRatingsPage';
@@ -17,6 +18,7 @@ import { journeyRoute } from './doctor/JourneyPage';
 import { patientRoute } from './doctor/PatientPage';
 import { ratingRoute } from './doctor/RatingPage';
 import type { SurveyData } from './doctor/visit-order';
+import { welcomeRoute } from './doctor/WelcomePage';
 import './styles.css';
 
 const router = createBrowserRouter([
@@ -32,7 +34,7 @@ const router = createBrowserRouter([
 			const [survey, cases] = await Promise.all([DemoApi.survey(token), DemoApi.cases(token)]);
 			return { survey, cases };
 		},
-		children: [homeRoute, patientRoute, journeyRoute, ratingRoute]
+		children: [homeRoute, welcomeRoute, patientRoute, journeyRoute, ratingRoute]
 	},
 	{
 		path: '/admin',
@@ -45,7 +47,7 @@ const router = createBrowserRouter([
 				element: <AdminFrame />,
 				// the admin screens are for a signed-in admin; anyone else goes to the sign-in
 				loader: () => AdminSession.secret() === null ? redirect(AdminPaths.signIn()) : null,
-				children: [adminDoctorsRoute, adminSurveyRoute, adminRatingsRoute]
+				children: [adminDoctorsRoute, adminSurveyRoute, adminRatingsRoute, adminAccessRoute]
 			}
 		]
 	}

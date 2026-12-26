@@ -1,12 +1,13 @@
-/* The survey's visits: the run on the server, every visit with its place in the survey, and the list as the admin saves it. */
-import { useEffect, useState } from 'react';
-import { Form, redirect, useLoaderData, useNavigation, type RouteObject } from 'react-router';
+/* The survey's visits: the run on the server, the upload of a new run, every visit with its place in the survey, and the list as the
+admin saves it. */
+import { useEffect, useRef, useState } from 'react';
+import { Form, redirect, useLoaderData, useNavigation, useRevalidator, type RouteObject } from 'react-router';
 import { DemoTexts } from '../demo-texts';
 import { chip, smallLabel } from '../parts';
 import { AdminApi, type AdminSurveyView } from './admin-api';
 import { adminButton, bodyCell, fieldInput, fieldLabel, headCell, note, panel, panelTitle } from './admin-parts';
 import { AdminPaths } from './admin-paths';
-import { CaseFilter, type OutcomeFilter, type ShowFilter } from './case-filter';
+import { CaseFilter, type LengthFilter, type OutcomeFilter, type RowOrder, type ShowFilter } from './case-filter';
 import { SurveyOrder } from './survey-order';
 
 const arrow = 'flex size-11 cursor-pointer items-center justify-center rounded-lg border border-primary bg-white text-primary-dark hover:border-primary-dark disabled:cursor-default disabled:border-line disabled:bg-page disabled:text-muted';
@@ -32,6 +33,65 @@ function RunFact({ label, value }: { label: string; value: string }) {
 	);
 }
 
+// a new run sent from this browser: the file chosen and sent, and the server's answer shown; the screen then reads the server again,
+// so a run that became active shows at once, and a refused secret leads to the sign-in
+function UploadPanel() {
+	const revalidator = useRevalidator();
+	const [file, setFile] = useState<File | null>(null);
+	const [sending, setSending] = useState(false);
+	const [message, setMessage] = useState<{ text: string; good: boolean } | null>(null);
+	const field = useRef<HTMLInputElement>(null);
+	const t = DemoTexts.get;
+
+	const send = async () => {
+		if (!file) return;
+		setSending(true);
+		setMessage(null);
+		try {
+			const outcome = await AdminApi.upload(file);
+			if ('value' in outcome) {
+				const run = outcome.value;
+				setMessage(run.active
+					? { good: true, text: DemoTexts.fill('admin.upload.active', { label: run.run_label, visits: run.visits, positive: run.positive }) }
+					: { good: false, text: DemoTexts.fill('admin.upload.kept', { label: run.run_label, reason: run.reason ?? '' }) });
+				setFile(null);
+				if (field.current) field.current.value = '';
+			} else {
+				setMessage({ good: false, text: DemoTexts.fill('admin.upload.refused', { reasons: outcome.reasons.join('; ') || `HTTP ${outcome.status}` }) });
+			}
+			await revalidator.revalidate();
+		} catch {
+			setMessage({ good: false, text: t('admin.upload.failed') });
+		} finally {
+			setSending(false);
+		}
+	};
+
+	return (
+		<section className={panel}>
+			<h2 className={panelTitle}>{t('admin.upload.title')}</h2>
+			<div className="flex flex-wrap items-end gap-3">
+				<div className="flex min-w-0 flex-col gap-1.5">
+					<label htmlFor="datafile" className={fieldLabel}>{t('admin.upload.file')}</label>
+					<input
+						id="datafile"
+						ref={field}
+						type="file"
+						accept=".db"
+						onChange={e => { setFile(e.target.files?.[0] ?? null); setMessage(null); }}
+						className="max-w-full text-[15px] file:mr-3 file:h-11 file:cursor-pointer file:rounded-[10px] file:border file:border-solid file:border-primary file:bg-white file:px-4 file:text-[15px] file:font-semibold file:text-primary-dark"
+					/>
+				</div>
+				<button type="button" disabled={!file || sending} onClick={() => void send()} className={adminButton}>
+					{t(sending ? 'admin.upload.sending' : 'admin.upload.send')}
+				</button>
+			</div>
+			{message && <div role="status" className={`text-[15px] leading-normal font-medium ${message.good ? 'text-primary-dark' : 'text-note-ink'}`}>{message.text}</div>}
+			<div className={note}>{t('admin.upload.note')}</div>
+		</section>
+	);
+}
+
 function SurveyScreen() {
 	const view = useLoaderData() as AdminSurveyView;
 	const busy = useNavigation().state !== 'idle';
@@ -40,12 +100,14 @@ function SurveyScreen() {
 	const [rowIds, setRowIds] = useState(stored);
 	const [show, setShow] = useState<ShowFilter>('all');
 	const [outcome, setOutcome] = useState<OutcomeFilter>('any');
+	const [length, setLength] = useState<LengthFilter>(0);
+	const [order, setOrder] = useState<RowOrder>('survey');
 	const t = DemoTexts.get;
 
 	// the stored survey, as read at first and again after a save, is the list on the screen
 	useEffect(() => setRowIds(SurveyOrder.listed(view.cases)), [view]);
 
-	const rows = CaseFilter.shown(cases, rowIds, show, outcome);
+	const rows = CaseFilter.shown(cases, rowIds, show, outcome, length, order);
 	const positive = SurveyOrder.positive(cases, rowIds);
 
 	return (
@@ -64,6 +126,8 @@ function SurveyScreen() {
 					<RunFact label={t('admin.survey.commit')} value={run.cdss_commit} />
 				</div>
 			</section>
+
+			<UploadPanel />
 
 			<section className={panel}>
 				<div className="flex flex-wrap items-center justify-between gap-3">
@@ -98,6 +162,21 @@ function SurveyScreen() {
 							<option value="negative">{t('admin.survey.outcome.negative')}</option>
 						</select>
 					</div>
+					<div className="flex flex-col gap-1.5">
+						<label htmlFor="length" className={fieldLabel}>{t('admin.survey.length')}</label>
+						<select id="length" value={length} onChange={e => setLength(Number(e.target.value) as LengthFilter)} className={`${fieldInput} w-50`}>
+							<option value={0}>{t('admin.survey.length.any')}</option>
+							<option value={300}>{t('admin.survey.length.300')}</option>
+							<option value={600}>{t('admin.survey.length.600')}</option>
+						</select>
+					</div>
+					<div className="flex flex-col gap-1.5">
+						<label htmlFor="order" className={fieldLabel}>{t('admin.survey.order')}</label>
+						<select id="order" value={order} onChange={e => setOrder(e.target.value as RowOrder)} className={`${fieldInput} w-50`}>
+							<option value="survey">{t('admin.survey.order.survey')}</option>
+							<option value="words">{t('admin.survey.order.words')}</option>
+						</select>
+					</div>
 				</div>
 
 				<div className="overflow-x-auto">
@@ -111,6 +190,7 @@ function SurveyScreen() {
 								<th className={headCell}>{t('admin.survey.col.complaint')}</th>
 								<th className={headCell}>{t('admin.survey.col.panels')}</th>
 								<th className={headCell}>{t('admin.survey.col.steps')}</th>
+								<th className={headCell}>{t('admin.survey.col.words')}</th>
 								<th className={headCell}>{t('admin.survey.outcome')}</th>
 								<th className={headCell}>{t('admin.survey.col.ratedBy')}</th>
 								<th className={headCell}>{t('admin.survey.col.move')}</th>
@@ -136,6 +216,7 @@ function SurveyScreen() {
 										<td className={bodyCell}>{item.chief_complaint ?? ''}</td>
 										<td className={bodyCell}>{item.panels_recorded}</td>
 										<td className={bodyCell}>{item.step_count}</td>
+										<td className={bodyCell}>{item.words}</td>
 										<td className={`${bodyCell} whitespace-nowrap`}>{t(item.label === 1 ? 'admin.survey.outcome.positive' : 'admin.survey.outcome.negative')}</td>
 										<td className={`${bodyCell} whitespace-nowrap`}>{DemoTexts.fill('admin.of', { count: item.rated_by, total: view.doctors })}</td>
 										<td className={bodyCell}>

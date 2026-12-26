@@ -33,7 +33,6 @@ function VisitRatings({ item, rated, doctors }: { item: RatedCaseView; rated: nu
 							<th className={`${headCell} w-32`}>{t('admin.ratings.decisions')}</th>
 							<th className={`${headCell} w-32`}>{t('admin.ratings.faithful')}</th>
 							<th className={`${headCell} w-32`}>{t('admin.ratings.clinical')}</th>
-							<th className={`${headCell} w-32`}>{t('admin.ratings.complete')}</th>
 							<th className={headCell}>{t('admin.ratings.review')}</th>
 							<th className={`${headCell} w-52`}>{t('admin.ratings.submitted')}</th>
 						</tr>
@@ -44,7 +43,6 @@ function VisitRatings({ item, rated, doctors }: { item: RatedCaseView; rated: nu
 							<td className={bodyCell}>{ScoreFormat.show(null)}</td>
 							<td className={bodyCell}>{ScoreFormat.show(item.judge.faithful)}</td>
 							<td className={bodyCell}>{ScoreFormat.show(item.judge.clinical)}</td>
-							<td className={bodyCell}>{ScoreFormat.show(item.judge.complete)}</td>
 							<td className={bodyCell} />
 							<td className={bodyCell} />
 						</tr>
@@ -54,7 +52,6 @@ function VisitRatings({ item, rated, doctors }: { item: RatedCaseView; rated: nu
 								<td className={bodyCell}>{ScoreFormat.show(rating.scores.decisions)}</td>
 								<td className={bodyCell}>{ScoreFormat.show(rating.scores.faithful)}</td>
 								<td className={bodyCell}>{ScoreFormat.show(rating.scores.clinical)}</td>
-								<td className={bodyCell}>{ScoreFormat.show(rating.scores.complete)}</td>
 								<td className={`${bodyCell} text-soft`} dir="auto">{rating.review ?? ''}</td>
 								<td className={`${bodyCell} whitespace-nowrap text-soft`}>{DateFormat.short(rating.submitted_at)}</td>
 							</tr>

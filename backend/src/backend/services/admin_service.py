@@ -1,9 +1,9 @@
-"""``AdminService`` — the admin functions: doctors and links, the survey, the export.
+"""``AdminService`` — the admin functions: doctors and links, the survey, the export, the access tokens.
 
 The admin adds doctors and hands each a personal link, replaces or ends a
-link, chooses the survey's cases among the cases of CDSS-data, and downloads
-the ratings. A link token is made here, returned once, and stored as its
-SHA-256 hash alone.
+link, chooses the survey's cases among the cases of CDSS-data, downloads
+the ratings, and makes the upload token. A link token and an access token
+are made here, returned once, and stored as their SHA-256 hash alone.
 """
 
 import csv
@@ -14,8 +14,11 @@ from typing import Any
 
 from cdss_data import CdssDataStore
 
+from backend.auth.access_kind import AccessKind
 from backend.auth.link_token import LinkToken
 from backend.errors.not_found_error import NotFoundError
+from backend.models.access_token_view import AccessTokenView
+from backend.models.access_view import AccessView
 from backend.models.admin_case_view import AdminCaseView
 from backend.models.admin_ratings_view import AdminRatingsView
 from backend.models.admin_survey_view import AdminSurveyView
@@ -26,6 +29,7 @@ from backend.models.doctors_view import DoctorsView
 from backend.models.rated_case_view import RatedCaseView
 from backend.models.rating_body import QUESTIONS
 from backend.models.run_view import RunView
+from backend.services.session_replayer import SessionReplayer
 from backend.store.ratings_store import RatingsStore
 
 logger = logging.getLogger(__name__)
@@ -44,10 +48,12 @@ BYTE_ORDER_MARK = "\ufeff"
 class AdminService:
     """Answers the admin's doctors, survey and ratings screens and the ratings export."""
 
-    def __init__(self, data: CdssDataStore, ratings: RatingsStore) -> None:
-        """Bind the CDSS-data store and the ratings store."""
+    def __init__(self, data: CdssDataStore, ratings: RatingsStore,
+                 replayer: SessionReplayer | None = None) -> None:
+        """Bind the CDSS-data store, the ratings store, and the replayer that counts a journey's steps."""
         self._data = data
         self._ratings = ratings
+        self._replayer = replayer or SessionReplayer(data)
 
     def doctors(self) -> DoctorsView:
         """Every doctor with the progress and the link state, and the survey's size."""
@@ -93,6 +99,18 @@ class AdminService:
             raise NotFoundError(f"no doctor {doctor_id}")
         logger.info("AdminService: the link of doctor %d revoked.", doctor_id)
 
+    def access(self) -> AccessView:
+        """When the valid upload token and the valid Claude token were made."""
+        made = self._ratings.access()
+        return AccessView(upload_created_at=made.get(AccessKind.UPLOAD),
+                          claude_created_at=made.get(AccessKind.CLAUDE))
+
+    def new_access(self, kind: AccessKind) -> AccessTokenView:
+        """Make a new access token of ``kind``, which ends the earlier one; return it, this once."""
+        token = LinkToken.new()
+        created_at = self._ratings.set_access(kind, LinkToken.hashed(token))
+        return AccessTokenView(kind=kind, token=token, created_at=created_at)
+
     def survey(self) -> AdminSurveyView:
         """The run on the server and every case with its place in the survey."""
         cases = self._data.cases()
@@ -119,7 +137,8 @@ class AdminService:
                     gender=case["gender"],
                     chief_complaint=self._chief_complaint(int(case["row_id"])),
                     panels_recorded=case["panels_recorded"],
-                    step_count=case["step_count"],
+                    step_count=self._replayer.step_count(int(case["row_id"])),
+                    words=self._words(int(case["row_id"])),
                     label=case["label"],
                     position=positions.get(int(case["row_id"])),
                     rated_by=rated_by[int(case["row_id"])],
@@ -217,6 +236,13 @@ class AdminService:
             if section["display_name"] == CHIEF_COMPLAINT_SECTION:
                 return section["text"]
         return None
+
+    def _words(self, row_id: int) -> int:
+        """The words of the presentation of a case: every ``visible`` section of its recorded snapshot."""
+        episode = self._data.episode(row_id)
+        if episode is None:
+            return 0
+        return sum(len((section["text"] or "").split()) for section in episode["snapshot"]["visible"])
 
     @staticmethod
     def _as_text(value: str) -> str:

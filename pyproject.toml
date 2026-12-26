@@ -11,7 +11,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["cdss-data", "data-builder", "backend", "analysis"]
+members = ["cdss-data", "data-builder", "backend", "analysis", "lab-mcp"]
 
 # One pin for every member: the ai-runtime version CDSS runs on.
 [tool.uv.sources]

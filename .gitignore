@@ -18,5 +18,7 @@ dist/
 node_modules/
 frontend/dist/
 
-# Local environment
+# Local environment: the admin password files, and the copies of ratings.db fetched from the VM
 .env
+.env.*
+ratings-backups/

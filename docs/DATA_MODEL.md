@@ -10,7 +10,8 @@
 
 ## 1. cdss-data.db
 
-One file per stored CDSS run.
+One file per stored CDSS run. The VM keeps every run it received as `runs/<run_id>.db` in its CDSS-data folder, and
+a copy of the active one as `cdss-data.db`; an upload is checked in `incoming/` and leaves nothing there.
 
 | Table      | Declared by             | Holds                                                      |
 |------------|-------------------------|------------------------------------------------------------|
@@ -84,12 +85,14 @@ The `mismatched` arm is the judge's control: the explanation of another visit sc
 
 One file per deployment.
 
-| Table          | Holds                                  |
-|----------------|----------------------------------------|
-| `doctors`      | One row per doctor and personal link   |
-| `survey_cases` | The cases every doctor rates, in order |
-| `ratings`      | One row per doctor and rated case      |
-| `scores`       | One row per rated case and question    |
+| Table           | Holds                                  |
+|-----------------|----------------------------------------|
+| `doctors`       | One row per doctor and personal link   |
+| `survey_cases`  | The cases every doctor rates, in order |
+| `ratings`       | One row per doctor and rated case      |
+| `scores`        | One row per rated case and question    |
+| `access_tokens` | One row per kind of access token       |
+| `survey_undo`   | The survey before Claude's last choice |
 
 ### doctors
 
@@ -131,8 +134,18 @@ Primary key: (`doctor_id`, `row_id`, `question`).
 |-------------|---------|---------------------------------------------------|
 | `doctor_id` | INTEGER | The rating doctor                                 |
 | `row_id`    | INTEGER | The rated ED visit                                |
-| `question`  | TEXT    | `decisions`, `faithful`, `clinical` or `complete` |
+| `question`  | TEXT    | `decisions`, `faithful` or `clinical`             |
 | `score`     | INTEGER | 1 to 10                                           |
+
+### access_tokens
+
+Primary key: `kind`. A new token of a kind replaces the row, which ends the earlier token.
+
+| Column       | Type         | Meaning                             |
+|--------------|--------------|-------------------------------------|
+| `kind`       | TEXT         | `upload` or `claude`                |
+| `token_hash` | TEXT, unique | Hash of the token, SHA-256 in hex   |
+| `created_at` | TEXT         | Time it was made, UTC, ISO 8601     |
 
 ---
 
@@ -142,6 +155,6 @@ Primary key: (`doctor_id`, `row_id`, `question`).
   joins `survey_cases`, `ratings` and `scores` to them across the two files.
 - **`doctor_id`** joins `ratings` and `scores` to `doctors`.
 - **`ratings` and `scores`.** Each `ratings` row has one `scores` row per question.
-- **`question` and `axis`.** The questions `faithful`, `clinical` and `complete` carry the names of the judge's axes.
+- **`question` and `axis`.** The questions `faithful` and `clinical` carry the names of the judge's axes.
   A doctor's score pairs with the judge's `matched` score of the same `row_id` and axis. The question `decisions`
   rates the agent's test decisions and is compared among the doctors.

@@ -31,7 +31,21 @@ CREATE TABLE IF NOT EXISTS ratings (
 CREATE TABLE IF NOT EXISTS scores (
     doctor_id INTEGER NOT NULL,
     row_id    INTEGER NOT NULL,
-    question  TEXT    NOT NULL,          -- decisions | faithful | clinical | complete
+    question  TEXT    NOT NULL,          -- decisions | faithful | clinical
     score     INTEGER NOT NULL CHECK (score BETWEEN 1 AND 10),
     PRIMARY KEY (doctor_id, row_id, question)
 ) WITHOUT ROWID;
+
+-- One row per kind of access token: upload, claude. The token itself is never stored;
+-- a new token of a kind replaces the row, which ends the earlier token.
+CREATE TABLE IF NOT EXISTS access_tokens (
+    kind       TEXT PRIMARY KEY,         -- upload | claude
+    token_hash TEXT NOT NULL UNIQUE,     -- SHA-256 of the token, hex
+    created_at TEXT NOT NULL             -- UTC, ISO 8601
+);
+
+-- The survey as it was before Claude's last choice, for one undo: a JSON list of row_ids, one row at most.
+CREATE TABLE IF NOT EXISTS survey_undo (
+    slot    INTEGER PRIMARY KEY CHECK (slot = 1),
+    row_ids TEXT NOT NULL
+);

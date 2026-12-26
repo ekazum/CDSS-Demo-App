@@ -12,6 +12,12 @@ export type AdminSurveyView = components['schemas']['AdminSurveyView'];
 export type AdminRatingsView = components['schemas']['AdminRatingsView'];
 export type RatedCaseView = components['schemas']['RatedCaseView'];
 export type DoctorRatingView = components['schemas']['DoctorRatingView'];
+export type AccessKind = components['schemas']['AccessKind'];
+export type AccessView = components['schemas']['AccessView'];
+export type AccessTokenView = components['schemas']['AccessTokenView'];
+export type UploadView = components['schemas']['UploadView'];
+// an upload's outcome: the run it brought, or why the server refused it
+export type UploadOutcome = { value: UploadView } | { status: number; reasons: string[] };
 
 export class AdminApi {
 	// the name the ratings download is saved under
@@ -55,6 +61,21 @@ export class AdminApi {
 	// the ratings as a CSV file, one row per rating
 	static async ratingsCsv(): Promise<Blob> {
 		return ApiCall.file(AdminApi.secret(), `/admin/${AdminApi.ratingsFile}`);
+	}
+
+	// a new cdss-data.db sent to the server, which keeps its run and makes it active when that is safe
+	static async upload(file: File): Promise<UploadOutcome> {
+		return ApiCall.sendFile<UploadView>(AdminApi.secret(), '/upload', file);
+	}
+
+	// when the valid upload token was made; null when the server refuses the secret
+	static async access(): Promise<AccessView | null> {
+		return AdminApi.read<AccessView>('/admin/access');
+	}
+
+	// a new access token, which ends the earlier one of its kind; the answer carries it, this once
+	static async newAccess(kind: AccessKind): Promise<AccessTokenView> {
+		return ApiCall.send<AccessTokenView>(AdminApi.secret(), 'POST', `/admin/access/${kind}`);
 	}
 
 	// what a screen shows, or null when nobody is signed in or the server refuses the secret (401); a refused secret also ends the

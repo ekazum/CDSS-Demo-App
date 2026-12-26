@@ -8,6 +8,7 @@ import { DemoApi, type RatingView, type SessionView } from './demo-api';
 import { aside, column, Presentation, ScoreRow, StepCard, TopLine } from './doctor-parts';
 import { RatingCheck } from './rating-check';
 import { RatingForm } from './rating-form';
+import { TemperatureFormat } from './temperature-format';
 import { VisitOrder, type SurveyData } from './visit-order';
 
 type Loaded = { session: SessionView; explanation: string; rating: RatingView | null };
@@ -40,7 +41,7 @@ function RatingScreen() {
 			{/* beside the rating on a wide window: the patient and the journey it rates */}
 			<div className={aside}>
 				<Presentation sections={session.visible} />
-				{session.steps.map(step => <StepCard key={step.index} step={step} />)}
+				{session.steps.map(step => <StepCard key={step.index} step={step} target={session.target_names[0] ?? ''} />)}
 			</div>
 
 			<Form
@@ -70,11 +71,10 @@ function RatingScreen() {
 
 				<Heading later title={t('rating.explanation')} intro={t('rating.explanationIntro')} />
 				<section className={`${box} flex flex-col gap-3`}>
-					{explanation.split(/\n{2,}/).map((paragraph, i) => <p key={i} className="m-0 text-[15px] leading-relaxed">{paragraph}</p>)}
+					{TemperatureFormat.celsius(explanation).split(/\n{2,}/).map((paragraph, i) => <p key={i} className="m-0 text-[15px] leading-relaxed">{paragraph}</p>)}
 				</section>
 				{row('faithful')}
 				{row('clinical')}
-				{row('complete')}
 
 				<div className={card}>
 					<label htmlFor="review" className={smallLabel}>{t('rating.review')}</label>

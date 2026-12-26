@@ -1,18 +1,22 @@
 /* The parts the doctor's screens share. */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams, useRouteLoaderData } from 'react-router';
 import { DemoPaths } from '../demo-paths';
 import { DemoTexts } from '../demo-texts';
 import { box, card, chip, smallLabel } from '../parts';
 import type { CaseView, SectionView, StepView } from './demo-api';
 import { RiskFormat } from './risk-format';
+import { SectionWords } from './section-words';
 import { StepWords } from './step-words';
+import { TextFold } from './text-fold';
 import { VisitOrder, type SurveyData } from './visit-order';
 
 // one column, as wide as a phone screen
 export const column = 'mx-auto flex w-full max-w-md flex-col gap-3.5';
 // the column beside it on a wide window; it stays in view while the other scrolls
 export const aside = 'flex flex-col gap-3.5 max-lg:hidden lg:sticky lg:top-5 lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto';
+// the round badge a numbered item carries
+export const badge = 'flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white';
 
 const arrow = 'flex size-11 items-center justify-center rounded-full border text-xl leading-none';
 
@@ -44,32 +48,49 @@ export function TopLine({ to, back, rowId, pager = false }: { to: string; back: 
 	);
 }
 
+// a section's text; a long one shows its first words until the doctor opens it in full
+function SectionText({ text }: { text: string | null }) {
+	const [open, setOpen] = useState(false);
+	if (text === null) return <div className="text-[15px] leading-normal">{DemoTexts.get('step.noData')}</div>;
+	const folds = TextFold.folds(text);
+	return (
+		<>
+			<div className="text-[15px] leading-normal whitespace-pre-line">{folds && !open ? TextFold.preview(text) : text}</div>
+			{folds && (
+				<button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-11 cursor-pointer self-start text-sm font-semibold text-primary-dark underline underline-offset-2">
+					{open ? DemoTexts.get('section.showLess') : DemoTexts.fill('section.showAll', { count: TextFold.words(text) })}
+				</button>
+			)}
+		</>
+	);
+}
+
 // the sections of the ED visit record known at the outset
 export function Presentation({ sections }: { sections: SectionView[] }) {
 	return (
 		<>
 			{sections.map(section => (
 				<section key={section.display_name} className={card}>
-					<h2 className={`m-0 ${smallLabel}`}>{section.display_name}</h2>
-					<div className="text-[15px] leading-normal whitespace-pre-line">{section.text ?? DemoTexts.get('step.noData')}</div>
+					<h2 className={`m-0 ${smallLabel}`}>{SectionWords.heading(section)}</h2>
+					<SectionText text={SectionWords.text(section)} />
 				</section>
 			))}
 		</>
 	);
 }
 
-// one step of the journey: its tests with their results, or its text, and the risk after it
-export function StepCard({ step }: { step: StepView }) {
+// one step of the journey: its tests with their results, or its text, and the risk after it, by its target's name
+export function StepCard({ step, target }: { step: StepView; target: string }) {
 	const single = step.tests.length === 1;
 	return (
 		<article className={card}>
 			<div className="flex items-center gap-2.5">
-				<div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">{step.index}</div>
+				<div className={badge}>{step.index}</div>
 				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 					<div className={smallLabel}>{StepWords.label(step)}</div>
 					<h2 className="m-0 text-base font-semibold">{StepWords.heading(step)}</h2>
 				</div>
-				<div className="shrink-0 text-[13px] text-soft">{DemoTexts.fill('step.risk', { risk: RiskFormat.percent(step.probs_after) })}</div>
+				<div className="max-w-2/5 shrink-0 text-right text-[13px] text-soft">{DemoTexts.fill('step.risk', { target, risk: RiskFormat.percent(step.probs_after) })}</div>
 			</div>
 			{step.text !== null && <div className="text-sm leading-normal whitespace-pre-line">{step.text}</div>}
 			{step.tests.map(test => (

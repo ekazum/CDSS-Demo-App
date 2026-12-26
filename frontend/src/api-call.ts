@@ -21,6 +21,19 @@ export class ApiCall {
 		return (await ApiCall.sure(bearer, 'GET', path)).blob();
 	}
 
+	// a file sent as the body of a PUT: its JSON answer, or the error status with the server's reasons (a 422 lists several)
+	static async sendFile<T>(bearer: string, path: string, file: Blob): Promise<{ value: T } | { status: number; reasons: string[] }> {
+		const answer = await fetch('/api' + path, {
+			method: 'PUT',
+			headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/octet-stream' },
+			body: file
+		});
+		if (answer.ok) return { value: await answer.json() as T };
+		const detail: unknown = await answer.json().then(body => (body as { detail?: unknown }).detail, () => undefined);
+		const reasons = Array.isArray(detail) ? detail.map(String) : typeof detail === 'string' ? [detail] : [];
+		return { status: answer.status, reasons };
+	}
+
 	// the answer of a call that names no quiet status
 	private static async sure(bearer: string, method: string, path: string, body?: object): Promise<Response> {
 		const answer = await ApiCall.answer(bearer, method, path, [], body);

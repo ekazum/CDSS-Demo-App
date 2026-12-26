@@ -64,20 +64,11 @@ class DataPublisher:
                cases: list[dict[str, int | str]]) -> None:
         """Every case has an explanation and a matched score on every axis.
 
-        The axes are the ones the judge scored in this file; a file the
-        judge scored on none fails for every case.
+        The check is ``CdssDataStore.unexplained``, the one the backend runs on
+        an uploaded file; a file the judge scored on no axis fails for every case.
         """
-        scores = store.matched_scores()
-        axes = {axis for by_axis in scores.values() for axis in by_axis}
-        failed: list[int] = []
-        for case in cases:
-            row_id = int(case["row_id"])
-            episode = store.episode(row_id)
-            explained = episode is not None and bool(episode["account"])
-            judged = bool(axes) and set(scores.get(row_id, {})) == axes
-            if not (explained and judged):
-                failed.append(row_id)
+        failed = store.unexplained([int(case["row_id"]) for case in cases])
         if failed:
             raise ValueError(
                 f"cases without an explanation or without a judge score on "
-                f"every axis: {sorted(failed)}")
+                f"every axis: {failed}")

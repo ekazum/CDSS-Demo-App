@@ -132,3 +132,20 @@ class CdssDataStore(SqliteStore):
             if row["arm"] == MATCHED_ARM:
                 scores.setdefault(int(row["row_id"]), {})[row["axis"]] = row["score"]
         return scores
+
+    def unexplained(self, row_ids: list[int]) -> list[int]:
+        """The cases among ``row_ids`` without an explanation or a judge score on every axis.
+
+        The axes are the ones the judge scored in this file, so a file the
+        judge scored on none returns every case. Returned in ``row_id`` order.
+        """
+        scores = self.matched_scores()
+        axes = {axis for by_axis in scores.values() for axis in by_axis}
+        failed: list[int] = []
+        for row_id in row_ids:
+            episode = self.episode(row_id)
+            explained = episode is not None and bool(episode["account"])
+            judged = bool(axes) and set(scores.get(row_id, {})) == axes
+            if not (explained and judged):
+                failed.append(row_id)
+        return sorted(failed)

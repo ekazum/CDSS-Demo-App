@@ -3,7 +3,7 @@ import type { RatingBody } from './demo-api';
 
 export class RatingForm {
 	// the questions, the test decisions first and then the three about the explanation
-	static readonly questions = ['decisions', 'faithful', 'clinical', 'complete'] as const;
+	static readonly questions = ['decisions', 'faithful', 'clinical'] as const;
 
 	// the case the form rates
 	static rowId(form: FormData): number {

@@ -14,6 +14,7 @@ function JourneyScreen() {
 	const busy = useNavigation().state !== 'idle';
 	const t = DemoTexts.get;
 	const count = session.steps.length;
+	const target = session.target_names[0] ?? '';
 	const onArrival = RiskFormat.percent(session.baseline_probs);
 
 	// a new step comes into view, with the buttons under it
@@ -31,11 +32,11 @@ function JourneyScreen() {
 				<TopLine to={DemoPaths.patient(token, session.row_id)} back={t('journey.back')} rowId={session.row_id} />
 				<Heading title={t('journey.title')} intro={t('journey.intro')} />
 				<RiskValue
-					target={session.target_names[0] ?? ''}
+					target={target}
 					probs={session.probs}
 					note={count === 0 ? DemoTexts.fill('journey.onArrival', { risk: onArrival }) : DemoTexts.fill('journey.steps', { risk: onArrival, step: count })}
 				/>
-				{session.steps.map(step => <StepCard key={step.index} step={step} />)}
+				{session.steps.map(step => <StepCard key={step.index} step={step} target={target} />)}
 
 				<div ref={buttons} className="scroll-mb-5">
 					{session.alive ? (

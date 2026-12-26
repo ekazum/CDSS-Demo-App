@@ -4,6 +4,8 @@ name: cdss-demo
 
 services:
   app:
+    # The name deploy_to_vm.cmd saves the image under.
+    image: cdss-demo-app:latest
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -16,7 +18,8 @@ services:
       - path: .env
         required: false
     volumes:
-      # cdss-data.db stays in the repository's data folder, read only; a new file there takes effect at once.
-      - ../data:/data/cdss:ro
+      # cdss-data.db stays in the repository's data folder; a new file there takes effect at once. An upload keeps each run
+      # in data/runs and puts the active one in place.
+      - ../data:/data/cdss
       # ratings.db stays in the repository's ratings folder, written by the backend; it outlives the container.
       - ../ratings:/data/ratings
