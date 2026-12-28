@@ -7,11 +7,11 @@ every request is answered from CDSS-data alone.
 The doctor sees each step as the tests ordered together, a consultation,
 or the decision. CDSS's hierarchical agent records each test as an
 ``acquire`` step of its own; the tests one action ordered share its visit
-``step`` and carry the name of the sub-policy that chose them in ``group``,
-such as "initial_blood_tests". They make one step of the doctor's journey,
-under that name: the steps the CDSS judge reads in its trace. A step of an
-earlier CDSS format lists its tests under ``members``. This module is the
-one place that reads the CDSS step dict.
+``step``. They make one step of the doctor's journey: the steps the CDSS
+judge reads in its trace. The doctor sees a step by its number, never by
+the sub-policy that ordered it. A step of an earlier CDSS format lists its
+tests under ``members``. This module is the one place that reads the CDSS
+step dict.
 """
 
 import logging
@@ -187,32 +187,27 @@ class SessionReplayer:
 
         A consultation and the decision keep their kind. Every other round is
         a ``tests`` step: the tests a recorded step lists under ``members``,
-        under that step's name, or else the test of each recorded step, under
-        the name of the sub-policy that ordered them when there is one. The
-        cost and the time are the sums of the round, the risk before is its
-        first step's and the risk after its last step's. Raises ``ValueError``
-        for a round that names no test. Any: a step is CDSS's decoded JSON.
+        or else the test of each recorded step. The cost and the time are the
+        sums of the round, the risk before is its first step's and the risk
+        after its last step's. Raises ``ValueError`` for a round that names no
+        test. Any: a step is CDSS's decoded JSON.
         """
         first, last = recorded[0], recorded[-1]
         kind = first["kind"]
         tests: list[dict[str, Any]] = []
-        name = None
         if kind not in (CONSULT_KIND, STOP_KIND):
             kind = TESTS_KIND
             if first.get(TESTS_KEY):
                 tests = first[TESTS_KEY]
-                name = first.get("display_name")
             else:
                 tests = [{"display_name": step["display_name"], "text": step.get("text")}
                          for step in recorded if step.get("display_name")]
-                name = first.get(GROUP_KEY) or first.get("display_name")
             if not tests:
                 raise ValueError(
                     f"step {first['index']} of case {row_id} names no test")
         return {
             "index": number,
             "kind": kind,
-            "display_name": name if tests else None,
             "tests": tests,
             "text": first.get("text") if kind == CONSULT_KIND else None,
             "cost": sum(step["cost"] for step in recorded),

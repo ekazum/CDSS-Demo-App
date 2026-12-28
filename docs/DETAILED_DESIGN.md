@@ -217,12 +217,12 @@ session. A view holds the presentation, the revealed steps, the risk after the l
 spent; the explanation opens only once every step is revealed.
 
 **A step as the doctor sees it.** CDSS's hierarchical agent records each test as an `acquire` step of its own. The
-tests one action ordered follow each other with the same `step`, and their `group` names the sub-policy that chose
-them, such as `initial_blood_tests`. The doctor sees them as one step under the sub-policy's name, the same steps the
-CDSS judge reads in its trace; a test without a `step` is a step of its own; a consultation and the decision keep
-their kind. A step of an earlier CDSS format lists its tests under `members`. A step's cost and time are the sums of
-its tests, and its risk is the risk after its last test. Steps are numbered from 1, and the session id counts them.
-`step_count` and `summary` give the same journey to the admin's survey table and to the MCP.
+tests one action ordered follow each other with the same `step`. The doctor sees them as one step, headed by its
+number: the same steps the CDSS judge reads in its trace. The sub-policy that ordered a test, its `group`, is never
+shown to the doctor. A test without a `step` is a step of its own; a consultation and the decision keep their kind. A
+step of an earlier CDSS format lists its tests under `members`. A step's cost and time are the sums of its tests, and
+its risk is the risk after its last test. Steps are numbered from 1, and the session id counts them. `step_count` and
+`summary` give the same journey to the admin's survey table and to the MCP.
 
 ### 6.3 Survey
 
@@ -342,7 +342,7 @@ visit's judge scores and every doctor's rating), and **Access** (the two tokens,
 **Display rules.** The page changes how a record looks, never what it says; content changes belong in CDSS.
 `SectionWords` names the discharge and diagnosis histories as earlier admissions and visits, marks each discharge
 summary previous, and leaves ICD codes out of diagnosis lists. A section over 120 words shows its first 80 until
-Show all. `StepWords` heads a step of one test with the test's name and a step of several with the sub-policy's.
+Show all. `StepWords` heads a step of tests with its number, and each test shows its own name.
 
 **Client state.** The URL holds the state: the link token, the case and the session id. A loader reads everything
 else when its screen shows, so a reload or a reopened link returns to the same place. `WelcomeSeen` keeps a mark per

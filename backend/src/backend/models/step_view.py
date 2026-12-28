@@ -16,17 +16,13 @@ class StepView(BaseModel):
     """What was done at one step, what it returned, and the risk around it.
 
     ``tests`` lists the tests of a ``tests`` step and is empty for the other
-    kinds. ``display_name`` is the name of the sub-policy that ordered
-    the tests, such as "Initial analysis", or the test's own name for a single
-    test; ``None`` for the other kinds. ``text`` is
-    the answer of a consultation and ``None`` otherwise.
+    kinds. ``text`` is the answer of a consultation and ``None`` otherwise.
     """
 
     model_config = ConfigDict(frozen=True)
 
     index: int
     kind: Literal["tests", "consult", "stop"]
-    display_name: str | None
     tests: list[StepTestView]
     text: str | None
     cost: float

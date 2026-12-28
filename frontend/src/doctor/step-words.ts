@@ -10,12 +10,10 @@ export class StepWords {
 		return DemoTexts.get(step.tests.length === 1 ? 'step.test' : 'step.tests');
 	}
 
-	// the heading of a step: the name of its one test, the name of its group of tests, or the title of its kind
+	// the heading of a step: its number for a step of tests, or the title of its kind
 	static heading(step: StepView): string {
 		if (step.kind === 'consult') return DemoTexts.get('step.consultTitle');
 		if (step.kind === 'stop') return DemoTexts.get('step.stopTitle');
-		const [first] = step.tests;
-		if (step.tests.length === 1 && first) return first.display_name;
-		return step.display_name ?? DemoTexts.fill('step.testsCount', { count: step.tests.length });
+		return DemoTexts.fill('step.number', { number: step.index });
 	}
 }

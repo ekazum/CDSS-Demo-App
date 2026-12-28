@@ -195,7 +195,7 @@ const texts = {
 
 	'step.test': 'Test',
 	'step.tests': 'Tests done',
-	'step.testsCount': '{{count}} tests',
+	'step.number': 'Step {{number}}',
 	'step.consult': 'Consultation',
 	'step.consultTitle': 'LLM consultation',
 	'step.stop': 'Decision',

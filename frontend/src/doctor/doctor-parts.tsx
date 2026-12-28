@@ -81,7 +81,6 @@ export function Presentation({ sections }: { sections: SectionView[] }) {
 
 // one step of the journey: its tests with their results, or its text, and the risk after it, by its target's name
 export function StepCard({ step, target }: { step: StepView; target: string }) {
-	const single = step.tests.length === 1;
 	return (
 		<article className={card}>
 			<div className="flex items-center gap-2.5">
@@ -95,8 +94,8 @@ export function StepCard({ step, target }: { step: StepView; target: string }) {
 			{step.text !== null && <div className="text-sm leading-normal whitespace-pre-line">{step.text}</div>}
 			{step.tests.map(test => (
 				<div key={test.display_name} className="flex flex-col gap-0.5 text-sm leading-normal">
-					{!single && <div className="font-medium">{test.display_name}</div>}
-					<div className={`whitespace-pre-line ${single && test.text !== null ? '' : 'text-soft'}`}>{test.text ?? DemoTexts.get('step.noData')}</div>
+					<div className="font-medium">{test.display_name}</div>
+					<div className="whitespace-pre-line text-soft">{test.text ?? DemoTexts.get('step.noData')}</div>
 				</div>
 			))}
 		</article>
