@@ -22,3 +22,5 @@ frontend/dist/
 .env
 .env.*
 ratings-backups/
+.idea/
+frontend-src-check.tgz
