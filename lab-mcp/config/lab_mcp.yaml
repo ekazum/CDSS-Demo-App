@@ -1,0 +1,14 @@
+# cdss-upload configuration, loaded by LabMcpConfig.
+# A path starting with ~ is in the home folder of the user who runs Claude.
+
+# Address of the demo's server; https, except for a server on this machine.
+LAB_MCP_SERVER_URL: "https://cdss-demo-hrs.israelcentral.cloudapp.azure.com"
+
+# File holding the upload token, made on the admin's Access screen; readable by its owner alone (chmod 600).
+LAB_MCP_TOKEN_FILE: "~/.cdss-upload-token"
+
+# File the upload sends when Claude names none: the data-builder's output in the CDSS repository.
+LAB_MCP_DATA_FILE: "~/github/CDSS/data/cdss_data/cdss-data.db"
+
+# Seconds an upload may take before it is given up (1-3600).
+LAB_MCP_TIMEOUT_SECONDS: 600

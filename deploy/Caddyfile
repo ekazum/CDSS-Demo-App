@@ -1,0 +1,18 @@
+# HTTPS for the demo application. Caddy obtains and renews the certificate of the VM's public name,
+# and answers plain HTTP with a redirect to HTTPS. Requests are not logged: a doctor's link holds a token.
+{$CDSS_DEMO_HOST} {
+	encode zstd gzip
+
+	header {
+		# Browsers keep to HTTPS for this name.
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		# A doctor's link never travels to another site.
+		Referrer-Policy "no-referrer"
+		# Search engines leave the site out.
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	reverse_proxy app:8010
+}

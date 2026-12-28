@@ -1,0 +1,5 @@
+# Windows batch files keep CRLF line endings; files that go to the Linux VM keep LF.
+*.cmd text eol=crlf
+*.sh text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/*.yaml text eol=lf

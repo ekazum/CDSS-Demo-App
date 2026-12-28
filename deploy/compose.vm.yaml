@@ -1,0 +1,38 @@
+# The demo application on the VM: the application behind Caddy, which serves HTTPS.
+# deploy_to_vm.cmd copies this file to the VM as /srv/cdss-demo/compose.yaml and starts it.
+name: cdss-demo
+
+services:
+  app:
+    # Built on the PC and loaded on the VM by deploy_to_vm.cmd.
+    image: cdss-demo-app:latest
+    restart: unless-stopped
+    env_file:
+      # The admin secret: the line CDSS_DEMO_ADMIN_SECRET=... of the VM's .env, copied from deploy/.env.vm.
+      - .env
+    volumes:
+      # cdss-data.db in the deployment folder; a new file there takes effect at once. Written by the backend alone:
+      # an upload keeps each run in data/runs and puts the active one in place.
+      - ./data:/data/cdss
+      # ratings.db on a Docker volume, written by the backend; it outlives the containers.
+      - ratings:/data/ratings
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    env_file:
+      # The public name of the VM: the line CDSS_DEMO_HOST=..., written by deploy_to_vm.cmd.
+      - host.env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificate and its keys; they outlive the container, so a restart requests no new certificate.
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  ratings:
+  caddy_data:
+  caddy_config:

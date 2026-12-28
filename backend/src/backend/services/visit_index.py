@@ -1,0 +1,75 @@
+"""``VisitIndex`` — every visit of the active CDSS-data in the terms the cdss-survey MCP chooses by.
+
+Built on first use and again whenever ``cdss-data.db`` changes, as after an
+upload, so it always describes the run the doctors see.
+"""
+
+import logging
+import threading
+
+from cdss_data import CdssDataStore
+
+from backend.services.session_replayer import SessionReplayer
+from backend.services.visit_features import VisitFeatures
+from backend.store.visit_text_index import VisitTextIndex
+
+logger = logging.getLogger(__name__)
+
+
+class VisitIndex:
+    """The features of each visit and the word index, kept in step with ``cdss-data.db``."""
+
+    def __init__(self, data: CdssDataStore, replayer: SessionReplayer) -> None:
+        """Bind the CDSS-data store and the replayer that reads the journeys."""
+        self._data = data
+        self._replayer = replayer
+        self._lock = threading.Lock()
+        self._built_for: tuple[int, int] | None = None
+        self._visits: list[VisitFeatures] = []
+        self._text = VisitTextIndex({})
+
+    def visits(self) -> list[VisitFeatures]:
+        """Every case of CDSS-data, in ``row_id`` order."""
+        self._fresh()
+        return list(self._visits)
+
+    def text_matches(self, phrases: list[str], every: bool) -> set[int]:
+        """The visits whose presentation or test results hold any of the phrases, or all of them."""
+        self._fresh()
+        return self._text.matching(phrases, every)
+
+    def _fresh(self) -> None:
+        """Build the index again when the file changed since it was built."""
+        stat = self._data.path.stat()
+        key = (stat.st_mtime_ns, stat.st_size)
+        with self._lock:
+            if key != self._built_for:
+                self._build()
+                self._built_for = key
+
+    def _build(self) -> None:
+        """Read every case, its presentation and its journey."""
+        visits: list[VisitFeatures] = []
+        documents: dict[int, str] = {}
+        for case in self._data.cases():
+            row_id = int(case["row_id"])
+            episode = self._data.episode(row_id)
+            if episode is None:
+                continue
+            summary = self._replayer.summary(row_id)
+            presentation = " ".join(str(section["text"] or "") for section in episode["snapshot"]["visible"])
+            visits.append(VisitFeatures(
+                row_id=row_id,
+                label=int(case["label"]),
+                age=int(case["age"]),
+                gender=str(case["gender"]),
+                words=len(presentation.split()),
+                steps=summary.steps,
+                tests=summary.tests,
+                sub_policies=summary.sub_policies,
+                final_risk=summary.final_risk,
+            ))
+            documents[row_id] = f"{presentation} {summary.test_text}"
+        self._visits = visits
+        self._text = VisitTextIndex(documents)
+        logger.info("VisitIndex: %d visits of run %s.", len(visits), self._data.meta().get("run_id"))
