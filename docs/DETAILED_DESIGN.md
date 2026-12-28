@@ -133,9 +133,10 @@ The shared package that owns `cdss-data.db`: CDSS's explanation store with two t
 **`CdssDataStore(data_dir)`** extends `SqliteStore` with the file `cdss-data.db` and `cdss_data_schema.sql`. It owns
 `meta`, the run identity, which must hold exactly `META_KEYS`, and `cases`, one row per survey case with what the
 survey lists and filters on. It reads CDSS's `episodes`, with their JSON columns decoded, and `judged`.
-`matched_scores()` gives the judge's score of each explanation against its own journey. `unexplained(row_ids)` is the
-one case check, run by the data-builder's publish and the backend's upload: a case needs an explanation and a
-matched score on every axis the judge scored in the file.
+`judge_scores()` gives the judge's score of each case on every axis: the `matched` score of its explanation on
+`faithful` and `clinical`, and the `trace` score of its tests on `order`. `unexplained(row_ids)` is the one case
+check, run by the data-builder's publish and the backend's upload: a case needs an explanation and a judge score on
+every axis the judge scored in the file.
 
 **`CdssDataFile.problems(path)`** checks a file as it arrived, before the store opens it (the store would create its
 tables): the SQLite header, a quick integrity check in read-only, defensive mode, no trigger or view, the four tables,
@@ -216,12 +217,12 @@ session. A view holds the presentation, the revealed steps, the risk after the l
 spent; the explanation opens only once every step is revealed.
 
 **A step as the doctor sees it.** CDSS's hierarchical agent records each test as an `acquire` step of its own. The
-tests one call of a sub-policy ordered follow each other with the same `call`, and their `group` names the
-sub-policy, such as `initial_analysis`. The doctor sees them as one step under the sub-policy's name; a test without
-a call is a step of its own; a consultation and the decision keep their kind. A step of an earlier CDSS format lists
-its tests under `members`. A step's cost and time are the sums of its tests, and its risk is the risk after its last
-test. Steps are numbered from 1, and the session id counts them. `step_count` and `summary` give the same journey to
-the admin's survey table and to the MCP.
+tests one action ordered follow each other with the same `step`, and their `group` names the sub-policy that chose
+them, such as `initial_blood_tests`. The doctor sees them as one step under the sub-policy's name, the same steps the
+CDSS judge reads in its trace; a test without a `step` is a step of its own; a consultation and the decision keep
+their kind. A step of an earlier CDSS format lists its tests under `members`. A step's cost and time are the sums of
+its tests, and its risk is the risk after its last test. Steps are numbered from 1, and the session id counts them.
+`step_count` and `summary` give the same journey to the admin's survey table and to the MCP.
 
 ### 6.3 Survey
 
@@ -239,7 +240,7 @@ their ratings.
   as its SHA-256 hash; a new link ends the earlier one, and a revoked link keeps the doctor and the ratings.
 - **The survey screen**: the run's identity and every case with its chief complaint, words of presentation, steps,
   outcome, place in the survey and number of doctors who rated it. A saved list must name cases of CDSS-data.
-- **Ratings** with the judge's matched scores beside them, and the CSV export: one row per rating, UTF-8 with a byte
+- **Ratings** with the judge's scores beside them, and the CSV export: one row per rating, UTF-8 with a byte
   order mark, and a cell that starts like a formula written behind an apostrophe.
 - **Access tokens**: when each kind was made, and a new token of a kind, returned once.
 
@@ -332,7 +333,7 @@ or `AdminApi`; component state holds only what the screen itself changes.
 - **Patient**: the presentation and the baseline risk, with arrows to the open visits beside it.
 - **Journey**: the steps revealed one at a time or all at once, each with its tests, results and the risk after it,
   by the target's name; each step replaces the address, so Back leaves the journey.
-- **Rating**: the test decisions first, then the explanation and its three questions, then the review.
+- **Rating**: the tests and their order first, then the explanation and its two questions, then the review.
 
 **Admin's screens**, under `/admin`: **Sign in**, **Doctors** (links: new link and revoke ask first), **Survey** (the
 run, the upload of a new run, and the table of every case with its filters and the survey's order), **Ratings** (each

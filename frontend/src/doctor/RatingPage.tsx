@@ -1,4 +1,4 @@
-/* The rating of a case: the test decisions first, then the explanation with its three questions, and a free-text review. */
+/* The rating of a case: the tests and their order first, then the explanation with its two questions, and a free-text review. */
 import { useState } from 'react';
 import { Form, redirect, useLoaderData, useNavigation, useParams, useRouteLoaderData, type RouteObject } from 'react-router';
 import { DemoPaths } from '../demo-paths';
@@ -64,8 +64,8 @@ function RatingScreen() {
 			>
 				<input type="hidden" name="row_id" value={session.row_id} />
 				<TopLine to={DemoPaths.journey(token, session.session_id)} back={t('rating.back')} rowId={session.row_id} />
-				<Heading title={t('rating.decisions')} intro={t('rating.decisionsIntro')} />
-				{row('decisions')}
+				<Heading title={t('rating.order')} intro={t('rating.orderIntro')} />
+				{row('order')}
 
 				<hr className="m-0 w-full border-0 border-t border-line" />
 

@@ -58,7 +58,7 @@ configuration keys in `CONFIGURATION.md`.
 The data-builder takes a stored run and a case count. It ranks the test-split ED visits by their number of recorded
 panels and takes the fullest ones, half with a positive and half with a negative target label. The CDSS inference
 component rolls each selected visit to the end of its episode, the CDSS explainer writes its explanation, and the
-CDSS judge scores the explanation on every axis. The CDSS explanation store records the episodes and the scores under
+CDSS judge scores the case on every axis. The CDSS explanation store records the episodes and the scores under
 `row_id`, the CDSS key of an ED visit. The data-builder adds the identity of the stored run and one row per case, and
 the result is CDSS-data. A further build adds cases to the same file.
 

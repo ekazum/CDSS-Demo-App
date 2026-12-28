@@ -177,7 +177,7 @@ class AdminService:
                 review=rating.review,
                 submitted_at=rating.submitted_at,
             ))
-        judge = self._data.matched_scores()
+        judge = self._data.judge_scores()
         outside = sorted(row_id for row_id in by_case
                          if row_id in cases and row_id not in positions)
         return AdminRatingsView(

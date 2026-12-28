@@ -4,13 +4,14 @@ A session is a case and the number of its steps revealed. The session id
 carries both, ``<row_id>-<revealed>``, so the server keeps no session and
 every request is answered from CDSS-data alone.
 
-The doctor sees each step as the tests of one call of a sub-policy, a
-consultation, or the decision. CDSS's hierarchical agent records each test
-as an ``acquire`` step of its own; the tests one call of a sub-policy
-ordered share its ``call`` and carry the sub-policy's name in ``group``,
-such as "Initial analysis". They make one step of the doctor's journey,
-under that name. A step of an earlier CDSS format lists its tests under
-``members``. This module is the one place that reads the CDSS step dict.
+The doctor sees each step as the tests ordered together, a consultation,
+or the decision. CDSS's hierarchical agent records each test as an
+``acquire`` step of its own; the tests one action ordered share its visit
+``step`` and carry the name of the sub-policy that chose them in ``group``,
+such as "initial_blood_tests". They make one step of the doctor's journey,
+under that name: the steps the CDSS judge reads in its trace. A step of an
+earlier CDSS format lists its tests under ``members``. This module is the
+one place that reads the CDSS step dict.
 """
 
 import logging
@@ -37,9 +38,9 @@ STOP_KIND = "stop"
 TESTS_KIND = "tests"
 # Key of the CDSS step dict that lists the tests a step revealed, in the format where one step holds several.
 TESTS_KEY = "members"
-# Key of the CDSS step dict that numbers the call of a sub-policy that ordered the test.
-CALL_KEY = "call"
-# Key of the CDSS step dict that names the sub-policy that ordered the test, such as "Initial analysis".
+# Key of the CDSS step dict that numbers the visit step; the tests one action ordered share it.
+STEP_KEY = "step"
+# Key of the CDSS step dict that names the sub-policy that ordered the test, such as "initial_blood_tests".
 GROUP_KEY = "group"
 
 
@@ -151,7 +152,7 @@ class SessionReplayer:
         })
 
     def _journey(self, episode: dict[str, Any]) -> list[dict[str, Any]]:
-        """The doctor's steps of an episode, numbered from 1: its recorded steps, those of one call joined.
+        """The doctor's steps of an episode, numbered from 1: its recorded steps, those of one visit step joined.
 
         Any: the episode row holds CDSS's decoded JSON snapshot.
         """
@@ -163,15 +164,16 @@ class SessionReplayer:
     def _rounds(recorded: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         """The recorded steps in the rounds the doctor sees.
 
-        A run of test steps of one ``call`` of a sub-policy is one round;
-        every other step is a round of its own. Any: a step is CDSS's decoded
-        JSON.
+        A run of test steps that share a visit ``step``, the tests one action
+        ordered, is one round, as in the trace the CDSS judge reads; every
+        other step is a round of its own. Any: a step is CDSS's decoded JSON.
         """
         rounds: list[list[dict[str, Any]]] = []
         for step in recorded:
-            call = step.get(CALL_KEY)
+            visit_step = step.get(STEP_KEY)
             previous = rounds[-1][-1] if rounds else None
-            if (call is not None and previous is not None and previous.get(CALL_KEY) == call
+            if (visit_step is not None and previous is not None
+                    and previous.get(STEP_KEY) == visit_step
                     and step["kind"] not in (CONSULT_KIND, STOP_KIND)
                     and previous["kind"] not in (CONSULT_KIND, STOP_KIND)):
                 rounds[-1].append(step)

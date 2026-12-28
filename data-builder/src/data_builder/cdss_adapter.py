@@ -25,7 +25,7 @@ from src.llm.llm_config import LLMConfig
 from src.rl_agent.agent_config import AgentConfig
 from src.rl_agent.cost_config import CostConfig
 from src.rl_agent.duration_config import DurationConfig
-from src.rl_agent.evaluation.evaluation_manager import SAMPLE_SEED, EvaluationManager
+from src.rl_agent.evaluation.evaluation_manager import EvaluationManager
 from src.rl_agent.evaluation.judge_task import JudgeTask
 
 from data_builder.candidate import Candidate
@@ -117,7 +117,8 @@ class CdssAdapter:
         Runs ``JudgeTask`` on the work directory; pairs already scored are
         left as they are.
         """
-        JudgeTask(self._explanation, self._work_dir, SAMPLE_SEED).run()
+        JudgeTask(self._explanation, self._work_dir,
+                  self._explanation.EXPLANATION_SEED).run()
 
     def run_identity(self) -> dict[str, str]:
         """The identity of the run, keyed by ``META_KEYS`` of ``CdssDataStore``.

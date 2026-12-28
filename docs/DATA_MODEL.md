@@ -69,15 +69,19 @@ of its `INFERENCE_DETAILED_DESIGN.md`.
 
 Primary key: (`row_id`, `axis`, `arm`).
 
-| Column           | Type    | Meaning                                                               |
-|------------------|---------|-----------------------------------------------------------------------|
-| `row_id`         | INTEGER | ED visit whose journey the explanation was scored against             |
-| `axis`           | TEXT    | `faithful`, `clinical` or `complete`                                  |
-| `arm`            | TEXT    | `matched`: the visit's own explanation; `mismatched`: another visit's |
-| `account_row_id` | INTEGER | ED visit whose explanation was scored                                 |
-| `score`          | REAL    | 0 to 10; NULL when the judge named no score                           |
+| Column           | Type    | Meaning                                                            |
+|------------------|---------|--------------------------------------------------------------------|
+| `row_id`         | INTEGER | ED visit whose journey was scored                                  |
+| `axis`           | TEXT    | `faithful`, `clinical` or `order`                                  |
+| `arm`            | TEXT    | What was scored on the axis; the arms are listed under the table   |
+| `account_row_id` | INTEGER | ED visit whose explanation was scored; the visit itself on `order` |
+| `score`          | REAL    | 0 to 10, or 1 to 10 on `order`; NULL when the judge named no score |
 
-The `mismatched` arm is the judge's control: the explanation of another visit scored against this journey.
+The arms of `faithful` and `clinical` score an explanation against this journey: `matched` is the visit's own
+explanation, `mismatched` the explanation of another visit, and `wrong_diagnoses`, on `clinical` only, the visit's own
+explanation with its diagnoses replaced. The arms of `order` score the tests of the journey alone: `trace` in the
+agent's order, `real` in the order of the real visit, and `reversed` in reverse. `matched` and `trace` are the judge's
+scores of the case; the other arms are the judge's controls.
 
 ---
 
@@ -134,7 +138,7 @@ Primary key: (`doctor_id`, `row_id`, `question`).
 |-------------|---------|---------------------------------------------------|
 | `doctor_id` | INTEGER | The rating doctor                                 |
 | `row_id`    | INTEGER | The rated ED visit                                |
-| `question`  | TEXT    | `decisions`, `faithful` or `clinical`             |
+| `question`  | TEXT    | `order`, `faithful` or `clinical`                 |
 | `score`     | INTEGER | 1 to 10                                           |
 
 ### access_tokens
@@ -155,6 +159,6 @@ Primary key: `kind`. A new token of a kind replaces the row, which ends the earl
   joins `survey_cases`, `ratings` and `scores` to them across the two files.
 - **`doctor_id`** joins `ratings` and `scores` to `doctors`.
 - **`ratings` and `scores`.** Each `ratings` row has one `scores` row per question.
-- **`question` and `axis`.** The questions `faithful` and `clinical` carry the names of the judge's axes.
-  A doctor's score pairs with the judge's `matched` score of the same `row_id` and axis. The question `decisions`
-  rates the agent's test decisions and is compared among the doctors.
+- **`question` and `axis`.** The questions `order`, `faithful` and `clinical` carry the names of the judge's axes.
+  A doctor's score pairs with the judge's score of the same `row_id` and axis: the `matched` score on `faithful`
+  and `clinical`, and the `trace` score on `order`.

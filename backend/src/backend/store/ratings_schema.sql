@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS ratings (
 CREATE TABLE IF NOT EXISTS scores (
     doctor_id INTEGER NOT NULL,
     row_id    INTEGER NOT NULL,
-    question  TEXT    NOT NULL,          -- decisions | faithful | clinical
+    question  TEXT    NOT NULL,          -- order | faithful | clinical
     score     INTEGER NOT NULL CHECK (score BETWEEN 1 AND 10),
     PRIMARY KEY (doctor_id, row_id, question)
 ) WITHOUT ROWID;

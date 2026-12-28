@@ -62,7 +62,7 @@ class DataPublisher:
     @staticmethod
     def _check(store: CdssDataStore,
                cases: list[dict[str, int | str]]) -> None:
-        """Every case has an explanation and a matched score on every axis.
+        """Every case has an explanation and a judge score on every axis.
 
         The check is ``CdssDataStore.unexplained``, the one the backend runs on
         an uploaded file; a file the judge scored on no axis fails for every case.

@@ -1,4 +1,4 @@
-/* The ratings: for each visit, the judge's scores of the explanation and each doctor's rating under them. */
+/* The ratings: for each visit, the judge's scores and each doctor's rating under them. */
 import { useState } from 'react';
 import { redirect, useLoaderData, type RouteObject } from 'react-router';
 import { DemoTexts } from '../demo-texts';
@@ -30,7 +30,7 @@ function VisitRatings({ item, rated, doctors }: { item: RatedCaseView; rated: nu
 					<thead>
 						<tr>
 							<th className={`${headCell} w-44 pl-3!`}>{t('admin.ratings.rater')}</th>
-							<th className={`${headCell} w-32`}>{t('admin.ratings.decisions')}</th>
+							<th className={`${headCell} w-32`}>{t('admin.ratings.order')}</th>
 							<th className={`${headCell} w-32`}>{t('admin.ratings.faithful')}</th>
 							<th className={`${headCell} w-32`}>{t('admin.ratings.clinical')}</th>
 							<th className={headCell}>{t('admin.ratings.review')}</th>
@@ -40,7 +40,7 @@ function VisitRatings({ item, rated, doctors }: { item: RatedCaseView; rated: nu
 					<tbody>
 						<tr className="bg-page">
 							<td className={`${bodyCell} pl-3! font-semibold whitespace-nowrap`}>{t('admin.ratings.judge')}</td>
-							<td className={bodyCell}>{ScoreFormat.show(null)}</td>
+							<td className={bodyCell}>{ScoreFormat.show(item.judge.order)}</td>
 							<td className={bodyCell}>{ScoreFormat.show(item.judge.faithful)}</td>
 							<td className={bodyCell}>{ScoreFormat.show(item.judge.clinical)}</td>
 							<td className={bodyCell} />
@@ -49,7 +49,7 @@ function VisitRatings({ item, rated, doctors }: { item: RatedCaseView; rated: nu
 						{item.ratings.map(rating => (
 							<tr key={rating.doctor_id}>
 								<td className={`${bodyCell} pl-3! font-semibold whitespace-nowrap`}>{rating.doctor_name}</td>
-								<td className={bodyCell}>{ScoreFormat.show(rating.scores.decisions)}</td>
+								<td className={bodyCell}>{ScoreFormat.show(rating.scores.order)}</td>
 								<td className={bodyCell}>{ScoreFormat.show(rating.scores.faithful)}</td>
 								<td className={bodyCell}>{ScoreFormat.show(rating.scores.clinical)}</td>
 								<td className={`${bodyCell} text-soft`} dir="auto">{rating.review ?? ''}</td>

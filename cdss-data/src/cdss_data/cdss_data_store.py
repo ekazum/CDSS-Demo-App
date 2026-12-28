@@ -37,8 +37,12 @@ CASE_COLUMNS = ("row_id", "label", "age", "gender", "panels_recorded",
 # The columns of the episodes table that CDSS stores as JSON.
 EPISODE_JSON_COLUMNS = ("snapshot", "withheld_reasons")
 
-# The arm of judged that scores an explanation against its own journey.
+# The arms of judged that hold the judge's score of a case; every other arm is
+# a control. ``matched`` scores an explanation against its own journey, and
+# ``trace`` scores the tests of the journey alone, on the order axis.
 MATCHED_ARM = "matched"
+TRACE_ARM = "trace"
+SCORE_ARMS = (MATCHED_ARM, TRACE_ARM)
 
 
 class CdssDataStore(SqliteStore):
@@ -121,15 +125,17 @@ class CdssDataStore(SqliteStore):
         """The judge's scores of every case, as CDSS recorded them."""
         return self.read(JUDGED_TABLE, order_by="row_id, axis, arm")
 
-    def matched_scores(self) -> dict[int, dict[str, float | None]]:
-        """The judge's score of each explanation against its own journey.
+    def judge_scores(self) -> dict[int, dict[str, float | None]]:
+        """The judge's score of each case on every axis.
 
-        Returns ``{row_id: {axis: score}}`` from the rows of the matched
-        arm. ``None`` is the score of a judgment that named no score.
+        Returns ``{row_id: {axis: score}}`` from the rows of ``SCORE_ARMS``:
+        an explanation against its own journey, and the tests of the journey
+        alone on the order axis. ``None`` is the score of a judgment that
+        named no score.
         """
         scores: dict[int, dict[str, float | None]] = {}
         for row in self.judged():
-            if row["arm"] == MATCHED_ARM:
+            if row["arm"] in SCORE_ARMS:
                 scores.setdefault(int(row["row_id"]), {})[row["axis"]] = row["score"]
         return scores
 
@@ -139,7 +145,7 @@ class CdssDataStore(SqliteStore):
         The axes are the ones the judge scored in this file, so a file the
         judge scored on none returns every case. Returned in ``row_id`` order.
         """
-        scores = self.matched_scores()
+        scores = self.judge_scores()
         axes = {axis for by_axis in scores.values() for axis in by_axis}
         failed: list[int] = []
         for row_id in row_ids:
