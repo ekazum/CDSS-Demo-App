@@ -108,6 +108,15 @@ class AdminService:
             raise NotFoundError(f"no doctor {doctor_id}")
         logger.info("AdminService: the link of doctor %d revoked.", doctor_id)
 
+    def rename_doctor(self, doctor_id: int, name: str) -> None:
+        """Give a doctor another name; the link, the list and the ratings stay.
+
+        Raises ``NotFoundError`` for an unknown ``doctor_id``.
+        """
+        if not self._ratings.rename_doctor(doctor_id, name):
+            raise NotFoundError(f"no doctor {doctor_id}")
+        logger.info("AdminService: doctor %d renamed.", doctor_id)
+
     def delete_doctor(self, doctor_id: int) -> None:
         """Remove a doctor who has rated nothing, with the link and the list.
 

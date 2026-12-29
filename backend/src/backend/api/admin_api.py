@@ -59,6 +59,11 @@ class AdminApi:
             """End a doctor's link."""
             self._admin.revoke(doctor_id)
 
+        @router.put("/doctors/{doctor_id}/name", status_code=204)
+        def rename_doctor(doctor_id: int, body: DoctorBody) -> None:
+            """Give a doctor another name."""
+            self._admin.rename_doctor(doctor_id, body.name)
+
         @router.delete("/doctors/{doctor_id}", status_code=204)
         def delete_doctor(doctor_id: int) -> None:
             """Remove a doctor who has rated nothing."""

@@ -43,6 +43,11 @@ export class AdminApi {
 		return ApiCall.done(AdminApi.secret(), 'DELETE', `/admin/doctors/${doctorId}/link`);
 	}
 
+	// another name for a doctor; the link, the list and the ratings stay
+	static async renameDoctor(doctorId: number, name: string): Promise<void> {
+		return ApiCall.done(AdminApi.secret(), 'PUT', `/admin/doctors/${doctorId}/name`, { name });
+	}
+
 	// a doctor who has rated nothing removed, with the link and the list
 	static async deleteDoctor(doctorId: number): Promise<void> {
 		return ApiCall.done(AdminApi.secret(), 'DELETE', `/admin/doctors/${doctorId}`);

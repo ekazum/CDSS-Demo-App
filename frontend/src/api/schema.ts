@@ -196,6 +196,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/doctors/{doctor_id}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename Doctor
+         * @description Give a doctor another name.
+         */
+        put: operations["rename_doctor_api_admin_doctors__doctor_id__name_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/doctors/{doctor_id}": {
         parameters: {
             query?: never;
@@ -503,7 +523,7 @@ export interface components {
         };
         /**
          * DoctorBody
-         * @description The name the admin gives a new doctor.
+         * @description The name the admin gives a doctor.
          */
         DoctorBody: {
             /** Name */
@@ -1208,6 +1228,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_doctor_api_admin_doctors__doctor_id__name_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                doctor_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoctorBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

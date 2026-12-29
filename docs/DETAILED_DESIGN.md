@@ -351,8 +351,8 @@ or `AdminApi`; component state holds only what the screen itself changes.
   final risk at the end, by the target's name; each step replaces the address, so Back leaves the journey.
 - **Rating**: the tests and their order first, then the explanation and its two questions, then the review.
 
-**Admin's screens**, under `/admin`: **Sign in**, **Doctors** (new link, revoke and delete ask first), **Survey** (the
-run, the upload of a new run, and the table of every case with its filters and the survey's order), **Ratings** (each
+**Admin's screens**, under `/admin`: **Sign in**, **Doctors** (new link, revoke and delete ask first; the name is
+edited in place), **Survey** (the run, the upload of a new run, and the table of every case with its filters and the survey's order), **Ratings** (each
 visit's judge scores and every doctor's rating), and **Access** (the two tokens, each shown once).
 
 **Display rules.** The page changes how a record looks, never what it says; content changes belong in CDSS.

@@ -12,8 +12,8 @@ export class ApiCall {
 	}
 
 	// a call the server answers with nothing (204)
-	static async done(bearer: string, method: string, path: string): Promise<void> {
-		await (await ApiCall.sure(bearer, method, path)).text();
+	static async done(bearer: string, method: string, path: string, body?: object): Promise<void> {
+		await (await ApiCall.sure(bearer, method, path, body)).text();
 	}
 
 	// the file a download answers

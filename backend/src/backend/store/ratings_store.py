@@ -138,6 +138,15 @@ class RatingsStore(SqliteStore):
                 (doctor_id,)).fetchone()
         return found is not None
 
+    def rename_doctor(self, doctor_id: int, name: str) -> bool:
+        """Give a doctor another name; the link, the list and the ratings stay.
+
+        Returns whether the doctor exists.
+        """
+        with self._lock, self._connect() as db:
+            cursor = db.execute(f"UPDATE {DOCTORS_TABLE} SET name = ? WHERE doctor_id = ?", (name, doctor_id))
+        return cursor.rowcount == 1
+
     def delete_doctor(self, doctor_id: int) -> bool:
         """Remove a doctor who has rated nothing, with the link and the list, in one transaction.
 
