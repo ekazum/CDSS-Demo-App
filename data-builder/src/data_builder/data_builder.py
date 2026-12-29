@@ -1,113 +1,123 @@
-"""``DataBuilder`` — one stored CDSS run turned into ``cdss-data.db``.
+"""``DataBuilder`` — the saved explanations of finished CDSS runs in one ``cdss-data.db``.
 
-Owns the pipeline: list the candidates, rank them, have CDSS explain the
-visits the ranking calls for until half the case count stands per label,
-have CDSS judge them, and publish the file. Resumable: a rerun finds the
-episodes already stored and explains only the missing ones.
+Owns the pipeline: read what each target's run saved, keep the episodes
+that have an explanation, every judge score and a true label, number them
+by visit and target, and publish them as one file.
 """
 
 import dataclasses
 import logging
+import math
 from pathlib import Path
+from typing import Any
 
 from data_builder.candidate import Candidate
-from data_builder.case_selector import CaseSelector
 from data_builder.cdss_adapter import CdssAdapter
 from data_builder.data_builder_config import DataBuilderConfig
 from data_builder.data_publisher import DataPublisher
 
 logger = logging.getLogger(__name__)
 
-# The values of the target label; each gets half the cases.
-LABELS = (0, 1)
+# The judge's scores of a case, as (axis, arm); the other arms are controls.
+REQUIRED_SCORES = frozenset({("faithful", "matched"), ("clinical", "matched"), ("order", "trace")})
+# A case number is the visit number followed by the one digit of the target.
+DIGIT_BASE = 10
 
 
 class DataBuilder:
-    """Orchestrates the build of CDSS-data from one stored run."""
+    """Orchestrates the build of CDSS-data from the runs' saved explanations."""
 
     def __init__(
         self,
         config: DataBuilderConfig,
         adapter: CdssAdapter | None = None,
-        selector: CaseSelector | None = None,
         publisher: DataPublisher | None = None,
     ) -> None:
         """Bind the configuration and the sub-classes; tests inject fakes."""
-        self._config = config
+        self._targets = list(config.DATA_BUILDER_RUNS)
         self._adapter = adapter or CdssAdapter(config)
-        self._selector = selector or CaseSelector(config)
         self._publisher = publisher or DataPublisher(config)
 
     def build(self) -> Path:
         """Build and publish the file; return the path of ``cdss-data.db``.
 
-        Raises ``RuntimeError`` when the visits of a label run out before
-        half the case count stands.
+        Any: the rows of CDSS's explanation store. Raises ``RuntimeError``
+        when a target is left without a case.
         """
-        # Read first: a record that cannot name its run stops the build here.
+        # Read first: a missing record or an unknown target stops the build here.
         meta = self._adapter.run_identity()
-        ranking = self._selector.rank(self._adapter.candidates())
-        attempted: set[int] = set()
-        while True:
-            states = self._adapter.episode_states()
-            taken, queued = self._walk(ranking, states, attempted)
-            if not queued:
-                break
-            logger.info("DataBuilder: %d cases stand, %d visits to explain.",
-                        len(taken), len(queued))
-            attempted.update(queued)
-            self._adapter.explain(queued)
-        self._adapter.judge()
-        return self._publisher.publish(meta, self._case_rows(taken, states))
+        digits = self._adapter.target_digits()
+        saved = {target: self._adapter.saved(target) for target in self._targets}
+        complete = {target: self._complete(*saved[target]) for target in self._targets}
+        candidates = self._adapter.candidates(complete)
+        episodes: list[dict[str, Any]] = []
+        judged: list[dict[str, Any]] = []
+        cases: list[dict[str, int | str]] = []
+        for target in self._targets:
+            kept = candidates[target]
+            self._report(target, len(saved[target][0]), len(complete[target]), kept)
+            digit = digits[target]
+            for episode in saved[target][0]:
+                if episode["row_id"] in kept:
+                    numbered = self._numbered_episode(episode, digit)
+                    episodes.append(numbered)
+                    cases.append(self._case_row(kept[episode["row_id"]], numbered, target))
+            judged.extend(self._numbered_score(row, digit)
+                          for row in saved[target][1] if row["row_id"] in kept)
+        source = self._adapter.write(self._publisher.staging_dir(), episodes, judged)
+        return self._publisher.publish(source, meta, cases)
 
-    def _walk(self, ranking: dict[int, list[Candidate]],
-              states: dict[int, int | None],
-              attempted: set[int]) -> tuple[list[Candidate], list[int]]:
-        """One pass over the ranking: the visits taken, and the rows to explain.
+    @staticmethod
+    def _complete(episodes: list[dict[str, Any]], judged: list[dict[str, Any]]) -> list[int]:
+        """The visits with an explanation and a named score on every axis.
 
-        A visit whose explanation stands is taken, a visit with no stored
-        episode is queued once per build, and every other visit is passed.
-        Raises ``RuntimeError`` for a label whose visits end before half
-        the case count is taken or queued.
+        Any: the rows of CDSS's explanation store.
         """
-        half = self._config.DATA_BUILDER_CASE_COUNT // len(LABELS)
-        taken: list[Candidate] = []
-        queued: list[int] = []
-        for label in LABELS:
-            label_taken, label_queued = self._walk_label(
-                ranking.get(label, []), states, attempted, half)
-            if len(label_taken) + len(label_queued) < half:
-                raise RuntimeError(
-                    f"label {label}: the visits ended with {len(label_taken)} "
-                    f"cases standing and {len(label_queued)} to explain; "
-                    f"{half} are needed")
-            taken.extend(label_taken)
-            queued.extend(label_queued)
-        return taken, queued
+        scored: dict[int, set[tuple[str, str]]] = {}
+        for row in judged:
+            if not math.isnan(row["score"]):
+                scored.setdefault(row["row_id"], set()).add((row["axis"], row["arm"]))
+        return [episode["row_id"] for episode in episodes
+                if episode["account"] and REQUIRED_SCORES <= scored.get(episode["row_id"], set())]
 
     @staticmethod
-    def _walk_label(visits: list[Candidate], states: dict[int, int | None],
-                    attempted: set[int],
-                    half: int) -> tuple[list[Candidate], list[int]]:
-        """One label's list from the top, until ``half`` are taken or queued."""
-        taken: list[Candidate] = []
-        queued: list[int] = []
-        for visit in visits:
-            if len(taken) + len(queued) == half:
-                break
-            if states.get(visit.row_id) is not None:
-                taken.append(visit)
-            elif visit.row_id not in states and visit.row_id not in attempted:
-                queued.append(visit.row_id)
-        return taken, queued
+    def _case_number(row_id: int, digit: int) -> int:
+        """The visit number followed by the digit of the target."""
+        return row_id * DIGIT_BASE + digit
+
+    @classmethod
+    def _numbered_episode(cls, episode: dict[str, Any], digit: int) -> dict[str, Any]:
+        """The episode under its case number, in the row and in its snapshot.
+
+        Any: a row of CDSS's explanation store, with its decoded snapshot.
+        """
+        number = cls._case_number(episode["row_id"], digit)
+        return {**episode, "row_id": number,
+                "snapshot": {**episode["snapshot"], "row_id": number}}
+
+    @classmethod
+    def _numbered_score(cls, row: dict[str, Any], digit: int) -> dict[str, Any]:
+        """The score under the case numbers of its trace and of the scored account.
+
+        Any: a row of CDSS's explanation store.
+        """
+        return {**row, "row_id": cls._case_number(row["row_id"], digit),
+                "account_row_id": cls._case_number(row["account_row_id"], digit)}
 
     @staticmethod
-    def _case_rows(taken: list[Candidate],
-                   states: dict[int, int | None]) -> list[dict[str, int | str]]:
-        """One row of the ``cases`` table per taken visit."""
-        rows: list[dict[str, int | str]] = []
-        for visit in taken:
-            step_count = states[visit.row_id]
-            assert isinstance(step_count, int)  # type narrowing — not a runtime guard
-            rows.append({**dataclasses.asdict(visit), "step_count": step_count})
-        return rows
+    def _case_row(candidate: Candidate, episode: dict[str, Any], target: str) -> dict[str, int | str]:
+        """The row of the ``cases`` table of one numbered episode of ``target``.
+
+        Any: a row of CDSS's explanation store, with its decoded snapshot.
+        """
+        return {**dataclasses.asdict(candidate), "row_id": episode["row_id"], "target": target,
+                "step_count": len(episode["snapshot"]["steps"])}
+
+    @staticmethod
+    def _report(target: str, saved: int, complete: int, kept: dict[int, Candidate]) -> None:
+        """Log what was kept of one run. Raises ``RuntimeError`` when nothing was."""
+        if not kept:
+            raise RuntimeError(f"{target}: none of the {saved} saved episodes makes a case")
+        positive = sum(candidate.label for candidate in kept.values())
+        logger.info("DataBuilder: %s: %d saved, %d with every score, %d cases, %d positive.",
+                    target, saved, complete, len(kept), positive)

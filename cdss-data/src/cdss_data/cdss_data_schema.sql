@@ -7,7 +7,8 @@
 -- One row per recorded ED visit: what the survey lists and filters on.
 CREATE TABLE IF NOT EXISTS cases (
     row_id          INTEGER PRIMARY KEY,  -- CDSS key of the ED visit
-    label           INTEGER NOT NULL,     -- true value of the run's target: 0 | 1
+    target          TEXT    NOT NULL,     -- label column of the case's target
+    label           INTEGER NOT NULL,     -- true value of that target: 0 | 1
     age             INTEGER NOT NULL,
     gender          TEXT    NOT NULL,     -- F | M
     panels_recorded INTEGER NOT NULL,     -- test panels of the visit that hold data

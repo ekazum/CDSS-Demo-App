@@ -1,8 +1,10 @@
-"""``DataPublisher`` — from CDSS's ``explanation.db`` to ``cdss-data.db``.
+"""``DataPublisher`` — from the combined ``explanation.db`` to ``cdss-data.db``.
 
-The file CDSS wrote is copied to a staging folder, completed with the run
-identity and the case rows, checked, and moved into place in one step, so a
-reader sees the previous file or the complete new one.
+The combined store becomes the new file in a staging folder, where it is
+completed with the run identity and the case rows and checked. The file it
+replaces is kept beside it under its own run id, and the new one is moved
+into place in one step, so a reader sees the previous file or the complete
+new one.
 """
 
 import logging
@@ -18,46 +20,55 @@ logger = logging.getLogger(__name__)
 
 # Folder under the output directory where the new file is completed.
 STAGING_DIR = "staging"
-# File CDSS's explanation store writes in the work directory.
-SOURCE_FILENAME = "explanation.db"
+# Name in a backup of a file that does not name its run.
+UNKNOWN_RUN = "unknown"
 
 
 class DataPublisher:
     """Completes, checks and publishes one ``cdss-data.db``."""
 
     def __init__(self, config: DataBuilderConfig) -> None:
-        """Bind the work directory and the output directory."""
-        self._work_dir = config.work_dir
+        """Bind the output directory."""
         self._output_dir = config.output_dir
 
-    def publish(self, meta: dict[str, str],
+    def staging_dir(self) -> Path:
+        """The folder the new file is completed in, created when absent."""
+        staging = self._output_dir / STAGING_DIR
+        staging.mkdir(parents=True, exist_ok=True)
+        return staging
+
+    def publish(self, source: Path, meta: dict[str, str],
                 cases: list[dict[str, int | str]]) -> Path:
         """Publish the file; return the path of ``cdss-data.db``.
 
-        ``meta`` is the run identity and ``cases`` one row per survey case,
-        in the columns of the ``cases`` table. Raises ``ValueError`` listing
+        ``source`` is the combined explanation store in the staging folder,
+        ``meta`` the run identity and ``cases`` one row per survey case, in
+        the columns of the ``cases`` table. Raises ``ValueError`` listing
         the ``row_id`` of every case that fails the check; the published
         file then stays as it was.
         """
-        store = self._stage()
+        staging = self.staging_dir()
+        os.replace(source, staging / CdssDataStore.FILENAME)
+        store = CdssDataStore(staging)
         store.write_meta(meta)
         store.add_cases(cases)
         self._check(store, cases)
+        self._back_up()
         published = self._output_dir / CdssDataStore.FILENAME
         os.replace(store.path, published)
         logger.info("DataPublisher: %d cases published at %s.",
                     len(cases), published)
         return published
 
-    def _stage(self) -> CdssDataStore:
-        """Copy CDSS's file to the staging folder and open it as the store."""
-        source = self._work_dir / SOURCE_FILENAME
-        if not source.is_file():
-            raise FileNotFoundError(f"CDSS explanation store not found: {source}")
-        staging = self._output_dir / STAGING_DIR
-        staging.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, staging / CdssDataStore.FILENAME)
-        return CdssDataStore(staging)
+    def _back_up(self) -> None:
+        """Copy the file in place, if any, to one named after its run."""
+        current = self._output_dir / CdssDataStore.FILENAME
+        if not current.is_file():
+            return
+        run_id = CdssDataStore(self._output_dir).meta().get("run_id", UNKNOWN_RUN)
+        backup = current.with_name(f"{current.stem}.{run_id}{current.suffix}")
+        shutil.copy2(current, backup)
+        logger.info("DataPublisher: the previous file is kept at %s.", backup)
 
     @staticmethod
     def _check(store: CdssDataStore,

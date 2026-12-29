@@ -31,8 +31,8 @@ META_KEYS = ("run_id", "run_label", "cdss_commit", "target",
              "explainer_model", "judge_model")
 
 # The columns of the cases table, as cdss_data_schema.sql declares them.
-CASE_COLUMNS = ("row_id", "label", "age", "gender", "panels_recorded",
-                "step_count")
+CASE_COLUMNS = ("row_id", "target", "label", "age", "gender",
+                "panels_recorded", "step_count")
 
 # The columns of the episodes table that CDSS stores as JSON.
 EPISODE_JSON_COLUMNS = ("snapshot", "withheld_reasons")

@@ -1,11 +1,11 @@
-"""``Candidate`` — one test-split ED visit offered for selection."""
+"""``Candidate`` — one test-split ED visit with a true label of a run's target."""
 
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class Candidate:
-    """What the selection ranks a visit by, and what its case row records."""
+    """What the case row of a visit records beside its journey."""
 
     row_id: int
     label: int
