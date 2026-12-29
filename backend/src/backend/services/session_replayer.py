@@ -10,7 +10,9 @@ or the decision. CDSS's hierarchical agent records each test as an
 ``step``. They make one step of the doctor's journey: the steps the CDSS
 judge reads in its trace. The doctor sees a step by its number, never by
 the sub-policy that ordered it. A step of an earlier CDSS format lists its
-tests under ``members``. This module is the one place that reads the CDSS
+tests under ``members``. The doctor is given the final risk alone, once the
+journey has ended: a journey need not record a risk on arrival or after a
+step. This module is the one place that reads the CDSS
 step dict.
 """
 
@@ -97,12 +99,11 @@ class SessionReplayer:
         tests = [test for step in journey for test in step["tests"]]
         sub_policies = sorted({str(step[GROUP_KEY]) for step in episode["snapshot"]["steps"]
                                if step.get(GROUP_KEY)})
-        final = journey[-1]["probs_after"] if journey else episode["snapshot"]["baseline_probs"]
         return JourneySummary(
             steps=len(journey),
             tests=len(tests),
             sub_policies=tuple(sub_policies),
-            final_risk=float(final[0]),
+            final_risk=float(episode["snapshot"]["probs"][0]),
             test_text=" ".join(str(test.get("text") or "") for test in tests),
         )
 
@@ -142,12 +143,9 @@ class SessionReplayer:
             "row_id": episode["row_id"],
             "visible": snapshot["visible"],
             "steps": steps,
-            "baseline_probs": snapshot["baseline_probs"],
-            "probs": steps[-1]["probs_after"] if steps else snapshot["baseline_probs"],
-            "cost_spent": sum(step["cost"] for step in steps),
-            "duration_spent": sum(step["duration"] for step in steps),
+            "probs": snapshot["probs"] if ended else None,
             "alive": not ended,
-            "termination_cause": snapshot["termination_cause"] if ended else None,
+            "termination_cause": snapshot.get("termination_cause") if ended else None,
             "target_names": TargetNames.of_case(self._target(int(episode["row_id"])), snapshot["target_names"]),
         })
 
@@ -191,12 +189,10 @@ class SessionReplayer:
 
         A consultation and the decision keep their kind. Every other round is
         a ``tests`` step: the tests a recorded step lists under ``members``,
-        or else the test of each recorded step. The cost and the time are the
-        sums of the round, the risk before is its first step's and the risk
-        after its last step's. Raises ``ValueError`` for a round that names no
-        test. Any: a step is CDSS's decoded JSON.
+        or else the test of each recorded step. Raises ``ValueError`` for a
+        round that names no test. Any: a step is CDSS's decoded JSON.
         """
-        first, last = recorded[0], recorded[-1]
+        first = recorded[0]
         kind = first["kind"]
         tests: list[dict[str, Any]] = []
         if kind not in (CONSULT_KIND, STOP_KIND):
@@ -208,16 +204,12 @@ class SessionReplayer:
                          for step in recorded if step.get("display_name")]
             if not tests:
                 raise ValueError(
-                    f"step {first['index']} of case {row_id} names no test")
+                    f"step {number} of case {row_id} names no test")
         return {
             "index": number,
             "kind": kind,
             "tests": tests,
             "text": first.get("text") if kind == CONSULT_KIND else None,
-            "cost": sum(step["cost"] for step in recorded),
-            "duration": sum(step["duration"] for step in recorded),
-            "probs_before": first["probs_before"],
-            "probs_after": last["probs_after"],
         }
 
     def _open(self, session_id: str) -> tuple[dict[str, Any], list[dict[str, Any]], int]:

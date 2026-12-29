@@ -1,5 +1,5 @@
 /* The parts the doctor's screens share. */
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useParams, useRouteLoaderData } from 'react-router';
 import { DemoPaths } from '../demo-paths';
 import { DemoTexts } from '../demo-texts';
@@ -79,8 +79,8 @@ export function Presentation({ sections }: { sections: SectionView[] }) {
 	);
 }
 
-// one step of the journey: its tests with their results, or its text, and the risk after it, by its target's name
-export function StepCard({ step, target }: { step: StepView; target: string }) {
+// one step of the journey: its tests with their results, or its text
+export function StepCard({ step }: { step: StepView }) {
 	return (
 		<article className={card}>
 			<div className="flex items-center gap-2.5">
@@ -89,7 +89,6 @@ export function StepCard({ step, target }: { step: StepView; target: string }) {
 					<div className={smallLabel}>{StepWords.label(step)}</div>
 					<h2 className="m-0 text-base font-semibold">{StepWords.heading(step)}</h2>
 				</div>
-				<div className="max-w-2/5 shrink-0 text-right text-[13px] text-soft">{DemoTexts.fill('step.risk', { target, risk: RiskFormat.percent(step.probs_after) })}</div>
 			</div>
 			{step.text !== null && <div className="text-sm leading-normal whitespace-pre-line">{step.text}</div>}
 			{step.tests.map(test => (
@@ -102,14 +101,11 @@ export function StepCard({ step, target }: { step: StepView; target: string }) {
 	);
 }
 
-// a predicted risk as a percentage, under its target's name
-export function RiskValue({ target, probs, note }: { target: string; probs: number[]; note?: ReactNode }) {
+// the final predicted risk as a percentage, under its target's name
+export function RiskValue({ target, probs }: { target: string; probs: number[] }) {
 	return (
 		<section className={`${box} flex items-center justify-between gap-3`}>
-			<div className="flex flex-col gap-1">
-				<div className={smallLabel}>{DemoTexts.fill('risk.predicted', { target })}</div>
-				{note && <div className="text-[13px] text-soft">{note}</div>}
-			</div>
+			<div className={smallLabel}>{DemoTexts.fill('risk.predicted', { target })}</div>
 			<div className="text-[32px] leading-none font-semibold text-primary-dark">{RiskFormat.percent(probs)}</div>
 		</section>
 	);

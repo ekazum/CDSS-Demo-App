@@ -41,7 +41,7 @@ function RatingScreen() {
 			{/* beside the rating on a wide window: the patient and the journey it rates */}
 			<div className={aside}>
 				<Presentation sections={session.visible} />
-				{session.steps.map(step => <StepCard key={step.index} step={step} target={session.target_names[0] ?? ''} />)}
+				{session.steps.map(step => <StepCard key={step.index} step={step} />)}
 			</div>
 
 			<Form

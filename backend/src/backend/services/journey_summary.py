@@ -7,8 +7,7 @@ from dataclasses import dataclass
 class JourneySummary:
     """The steps the doctor sees, the tests, the sub-policies that ordered them, the final risk, and the tests' text.
 
-    ``final_risk`` is the risk of the first target after the last step, or
-    before any step when there is none. ``test_text`` joins the results of
+    ``final_risk`` is the risk of the first target at the end of the journey. ``test_text`` joins the results of
     the tests, for the word search on the server; it never leaves it.
     """
 

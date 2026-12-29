@@ -213,17 +213,17 @@ Errors are raised as exceptions and answered as JSON `{"detail": ...}`:
 
 `SessionReplayer` answers the session contract of the CDSS inference service from a recorded episode. A session is a
 case and the number of its steps revealed, and its id carries both, `<row_id>-<revealed>`, so the server keeps no
-session. A view holds the presentation, the revealed steps, the risk after the last of them, and the cost and time
-spent; the explanation opens only once every step is revealed. The risk carries the
-name of the case's own target, from `TargetNames`; a case without a target keeps the name in its journey.
+session. A view holds the presentation, the revealed steps, and the final risk once every step is revealed; the
+explanation opens only once every step is revealed. The risk carries the name of the case's own target, from
+`TargetNames`; a case without a target keeps the name in its journey.
 
 **A step as the doctor sees it.** CDSS's hierarchical agent records each test as an `acquire` step of its own. The
 tests one action ordered follow each other with the same `step`. The doctor sees them as one step, headed by its
 number: the same steps the CDSS judge reads in its trace. The sub-policy that ordered a test, its `group`, is never
 shown to the doctor. A test without a `step` is a step of its own; a consultation and the decision keep their kind. A
-step of an earlier CDSS format lists its tests under `members`. A step's cost and time are the sums of its tests, and
-its risk is the risk after its last test. Steps are numbered from 1, and the session id counts them. `step_count` and
-`summary` give the same journey to the admin's survey table and to the MCP.
+step of an earlier CDSS format lists its tests under `members`. Risks on arrival and after a step, which some journeys
+lack, are never read or sent. Steps are numbered from 1, and the session id counts them. `step_count` and `summary`
+give the same journey to the admin's survey table and to the MCP.
 
 ### 6.3 Survey
 
@@ -343,9 +343,9 @@ or `AdminApi`; component state holds only what the screen itself changes.
 
 - **Home**: progress, Start or Continue, and the visits by number; the first time, the welcome takes its place.
 - **Welcome**: the survey introduced in Hebrew, right to left; shown once per link and browser (`WelcomeSeen`).
-- **Patient**: the presentation and the baseline risk, with arrows to the open visits beside it.
-- **Journey**: the steps revealed one at a time or all at once, each with its tests, results and the risk after it,
-  by the target's name; each step replaces the address, so Back leaves the journey.
+- **Patient**: the presentation, with arrows to the open visits beside it.
+- **Journey**: the steps revealed one at a time or all at once, each with its tests and results, and the
+  final risk at the end, by the target's name; each step replaces the address, so Back leaves the journey.
 - **Rating**: the tests and their order first, then the explanation and its two questions, then the review.
 
 **Admin's screens**, under `/admin`: **Sign in**, **Doctors** (links: new link and revoke ask first), **Survey** (the

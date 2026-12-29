@@ -671,7 +671,9 @@ export interface components {
         };
         /**
          * SessionView
-         * @description The presentation, the revealed steps and the risk after the latest one.
+         * @description The presentation, the revealed steps and, once the journey has ended, the final risk.
+         *
+         *     ``probs`` is ``None`` until the last step is revealed.
          */
         SessionView: {
             /** Session Id */
@@ -682,14 +684,8 @@ export interface components {
             visible: components["schemas"]["SectionView"][];
             /** Steps */
             steps: components["schemas"]["StepView"][];
-            /** Baseline Probs */
-            baseline_probs: number[];
             /** Probs */
-            probs: number[];
-            /** Cost Spent */
-            cost_spent: number;
-            /** Duration Spent */
-            duration_spent: number;
+            probs: number[] | null;
             /** Alive */
             alive: boolean;
             /** Termination Cause */
@@ -709,7 +705,7 @@ export interface components {
         };
         /**
          * StepView
-         * @description What was done at one step, what it returned, and the risk around it.
+         * @description What was done at one step, and what it returned.
          *
          *     ``tests`` lists the tests of a ``tests`` step and is empty for the other
          *     kinds. ``text`` is the answer of a consultation and ``None`` otherwise.
@@ -726,14 +722,6 @@ export interface components {
             tests: components["schemas"]["StepTestView"][];
             /** Text */
             text: string | null;
-            /** Cost */
-            cost: number;
-            /** Duration */
-            duration: number;
-            /** Probs Before */
-            probs_before: number[];
-            /** Probs After */
-            probs_after: number[];
         };
         /**
          * SurveyBody

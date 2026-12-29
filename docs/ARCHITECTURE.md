@@ -90,7 +90,7 @@ the token never pass through Claude.
 ### Frontend
 
 The frontend presents a case in the order a doctor meets a patient: the presentation (demographics, history, chief
-complaint, triage), then the journey one step at a time with the predicted risk, then the rating. The rating asks
+complaint, triage), then the journey one step at a time, the final predicted risk, then the rating. The rating asks
 about the test decisions first, then shows the explanation with its two questions: whether it is faithful to the
 journey and clinically correct. Each answer is a score from 1 to 10, followed by a free-text review.
 

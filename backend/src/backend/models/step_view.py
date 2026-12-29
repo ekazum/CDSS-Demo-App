@@ -13,7 +13,7 @@ from backend.models.step_test_view import StepTestView
 
 
 class StepView(BaseModel):
-    """What was done at one step, what it returned, and the risk around it.
+    """What was done at one step, and what it returned.
 
     ``tests`` lists the tests of a ``tests`` step and is empty for the other
     kinds. ``text`` is the answer of a consultation and ``None`` otherwise.
@@ -25,7 +25,3 @@ class StepView(BaseModel):
     kind: Literal["tests", "consult", "stop"]
     tests: list[StepTestView]
     text: str | None
-    cost: float
-    duration: float
-    probs_before: list[float]
-    probs_after: list[float]

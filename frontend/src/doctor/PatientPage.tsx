@@ -1,10 +1,10 @@
-/* A patient as the doctor meets them: the presentation and the baseline risk, before any test. */
+/* A patient as the doctor meets them: the presentation, before any test. */
 import { Link, redirect, useLoaderData, useParams, type RouteObject } from 'react-router';
 import { DemoPaths } from '../demo-paths';
 import { DemoTexts } from '../demo-texts';
 import { Heading, mainButton } from '../parts';
 import { DemoApi, type SessionView } from './demo-api';
-import { column, Presentation, RiskValue, TopLine } from './doctor-parts';
+import { column, Presentation, TopLine } from './doctor-parts';
 
 function PatientScreen() {
 	const session = useLoaderData() as SessionView;
@@ -15,7 +15,6 @@ function PatientScreen() {
 			<TopLine pager to={DemoPaths.home(token)} back={t('patient.back')} rowId={session.row_id} />
 			<Heading title={t('patient.title')} intro={t('patient.intro')} />
 			<Presentation sections={session.visible} />
-			<RiskValue target={session.target_names[0] ?? ''} probs={session.baseline_probs} />
 			<Link to={DemoPaths.journey(token, session.session_id)} className={mainButton}>{t('patient.start')}</Link>
 		</div>
 	);
