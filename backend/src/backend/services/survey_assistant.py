@@ -1,7 +1,7 @@
 """``SurveyAssistant`` — what the cdss-survey MCP's tools answer: the visits counted or listed, and the lists chosen.
 
 ``listing`` names visits by ``row_id``, with their chief complaint and
-values; every other answer is numbers and ranges, and the names of the
+values, and ``explanation`` gives the text of one; every other answer is numbers and ranges, and the names of the
 targets, sub-policies and doctors. Each doctor has a list. A choice is written by
 ``DoctorLists``, which keeps each ED visit with one doctor and the earlier
 list for one undo.
@@ -95,6 +95,26 @@ class SurveyAssistant:
         rows = [self._row(visit, holders.get(visit.row_id), visit.row_id in rated)
                 for visit in matching[offset:offset + limit]]
         return {"matching": len(matching), "offset": offset, "listed": len(rows), "visits": rows}
+
+    def explanation(self, row_id: int) -> dict[str, Any]:
+        """The explanation of one visit, with the visit's target, kind and control type.
+
+        Raises ``NotFoundError`` for an unknown visit and for one without an
+        explanation. Any: a JSON answer of mixed values.
+        """
+        visit = next((visit for visit in self._index.visits() if visit.row_id == row_id), None)
+        episode = self._data.episode(row_id)
+        if visit is None or episode is None:
+            raise NotFoundError(f"no visit {row_id}")
+        if episode["account"] is None:
+            raise NotFoundError(f"visit {row_id} has no explanation")
+        return {
+            "visit": row_id,
+            "target": visit.target,
+            "kind": visit.kind,
+            "control_type": visit.control_type,
+            "explanation": str(episode["account"]),
+        }
 
     def choose(self, doctor: int | str, how_many: int | None, kinds: dict[KindChoice, int] | None, rule: VisitFilter,
                half_positive: bool, order: Order, add: bool, seed: int) -> dict[str, Any]:

@@ -3,8 +3,8 @@
 Served at ``/mcp`` over MCP's streamable HTTP, stateless and with JSON
 answers, so every request stands alone behind the proxy. ``McpGate`` checks
 the Claude token before a request reaches it. Each tool calls
-``SurveyAssistant``; ``list`` alone answers with single visits, the others
-with numbers and ranges.
+``SurveyAssistant``; ``list`` and ``explanation`` answer with single visits,
+the others with numbers and ranges.
 """
 
 import logging
@@ -35,9 +35,10 @@ INSTRUCTIONS = (
     "Counts, lists and chooses the visits of the CDSS demo's doctor survey. Each doctor has a list of visits, in an "
     "order of its own; a patient visit belongs to one doctor alone. Start with describe for the doctors, the targets, "
     "the kinds, the ranges and the sub-policies. count and list change nothing; list gives one row per visit, with "
-    "its number and chief complaint. choose draws visits that match, and select takes the visit numbers you name, in "
-    "your order: each makes them the list of the doctor you name, or adds them after it, and undo_choose puts that "
-    "doctor's earlier list back. The administrator sees the lists on the admin page's Survey screen."
+    "its number and chief complaint, and explanation gives the explanation of one visit. "
+    "choose draws visits that match, and select takes the visit numbers you name, in your order: "
+    "each makes them the list of the doctor you name, or adds them after it, and undo_choose puts that doctor's "
+    "earlier list back. The administrator sees the lists on the admin page's Survey screen."
 )
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False)
 CHANGES_SURVEY = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
@@ -64,7 +65,7 @@ class SurveyMcp:
         return self._server.session_manager.run()
 
     def _build(self) -> MCPServer:
-        """The server with its seven tools. A doctor is given by name or by number."""
+        """The server with its eight tools. A doctor is given by name or by number."""
         server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS)
         assistant = self._assistant
 
@@ -92,6 +93,12 @@ class SurveyMcp:
             matching counts every match; when it is more than the rows listed, ask again with a higher offset.
             """
             return self._answer(lambda: assistant.listing(filters or VisitFilter(), limit, offset, doctor))
+
+        @server.tool(annotations=READ_ONLY)
+        def explanation(visit: int) -> dict[str, Any]:
+            """The explanation the doctors read of one visit, by the visit's number as list shows it, with the
+            visit's target, kind and control_type. Changes nothing."""
+            return self._answer(lambda: assistant.explanation(visit))
 
         @server.tool(annotations=CHANGES_SURVEY)
         def choose(doctor: int | str, how_many: int | None = None, kinds: dict[KindChoice, int] | None = None,
