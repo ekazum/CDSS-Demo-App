@@ -11,6 +11,7 @@ import logging
 import os
 import shutil
 from pathlib import Path
+from typing import Any
 
 from cdss_data import CdssDataStore
 
@@ -38,12 +39,13 @@ class DataPublisher:
         return staging
 
     def publish(self, source: Path, meta: dict[str, str],
-                cases: list[dict[str, int | str]]) -> Path:
+                cases: list[dict[str, Any]]) -> Path:
         """Publish the file; return the path of ``cdss-data.db``.
 
         ``source`` is the combined explanation store in the staging folder,
         ``meta`` the run identity and ``cases`` one row per survey case, in
-        the columns of the ``cases`` table. Raises ``ValueError`` listing
+        the columns of the ``cases`` table. Any: a row holds mixed column
+        values. Raises ``ValueError`` listing
         the ``row_id`` of every case that fails the check; the published
         file then stays as it was.
         """
@@ -72,9 +74,10 @@ class DataPublisher:
 
     @staticmethod
     def _check(store: CdssDataStore,
-               cases: list[dict[str, int | str]]) -> None:
+               cases: list[dict[str, Any]]) -> None:
         """Every case has an explanation and a judge score on every axis.
 
+        Any: a case row holds mixed column values.
         The check is ``CdssDataStore.unexplained``, the one the backend runs on
         an uploaded file; a file the judge scored on no axis fails for every case.
         """

@@ -26,7 +26,8 @@ DIGIT_BASE = 10
 SURVEY_KIND_KEY = "survey_kind"
 # Kind of a case by that name: another patient's tests and the reversed order are both controls.
 AGENT_KIND = "agent"
-CASE_KINDS = {"real": "real", "other_tests": "control", "reversed": "control"}
+CONTROL_KIND = "control"
+CASE_KINDS = {"real": "real", "other_tests": CONTROL_KIND, "reversed": CONTROL_KIND}
 
 
 class DataBuilder:
@@ -57,7 +58,7 @@ class DataBuilder:
         candidates = self._adapter.candidates(complete)
         episodes: list[dict[str, Any]] = []
         judged: list[dict[str, Any]] = []
-        cases: list[dict[str, int | str]] = []
+        cases: list[dict[str, Any]] = []
         for target in self._targets:
             kept = candidates[target]
             self._report(target, len(saved[target][0]), len(complete[target]), kept)
@@ -110,14 +111,15 @@ class DataBuilder:
                 "account_row_id": cls._case_number(row["account_row_id"], digit)}
 
     @staticmethod
-    def _case_row(candidate: Candidate, episode: dict[str, Any], target: str) -> dict[str, int | str]:
+    def _case_row(candidate: Candidate, episode: dict[str, Any], target: str) -> dict[str, Any]:
         """The row of the ``cases`` table of one numbered episode of ``target``.
 
         Any: a row of CDSS's explanation store, with its decoded snapshot.
         """
         made = episode["snapshot"].get(SURVEY_KIND_KEY)
+        kind = AGENT_KIND if made is None else CASE_KINDS[made]
         return {**dataclasses.asdict(candidate), "row_id": episode["row_id"], "target": target,
-                "kind": AGENT_KIND if made is None else CASE_KINDS[made],
+                "kind": kind, "control_type": made if kind == CONTROL_KIND else None,
                 "step_count": len(episode["snapshot"]["steps"])}
 
     @staticmethod
