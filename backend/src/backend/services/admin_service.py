@@ -36,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 # Name CDSS gives the section of a case's presentation that holds the chief complaint.
 CHIEF_COMPLAINT_SECTION = "Chief complaint"
+# Target of a case in a file made before the cases table named one.
+UNKNOWN_TARGET = "unknown"
 # Columns of the ratings export before and after its question columns.
 CSV_LEADING_COLUMNS = ("doctor_id", "doctor_name", "row_id", "position")
 CSV_TRAILING_COLUMNS = ("review", "submitted_at")
@@ -133,6 +135,7 @@ class AdminService:
             cases=[
                 AdminCaseView(
                     row_id=case["row_id"],
+                    target=self._short_target(case.get("target")),
                     age=case["age"],
                     gender=case["gender"],
                     chief_complaint=self._chief_complaint(int(case["row_id"])),
@@ -226,6 +229,11 @@ class AdminService:
         recorded = {int(case["row_id"]) for case in cases}
         listed = [row_id for row_id in self._ratings.survey() if row_id in recorded]
         return {row_id: position for position, row_id in enumerate(listed, start=1)}
+
+    @staticmethod
+    def _short_target(target: str | None) -> str:
+        """The short name of a case's target: "y1" of "y1_hospitalize"; ``UNKNOWN_TARGET`` for none."""
+        return target.split("_", 1)[0] if target else UNKNOWN_TARGET
 
     def _chief_complaint(self, row_id: int) -> str | None:
         """The chief complaint of a case, from the presentation of its recorded snapshot."""

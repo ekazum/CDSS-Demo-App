@@ -103,6 +103,7 @@ const texts = {
 	'admin.survey.col.in': 'In survey',
 	'admin.survey.col.position': 'Position',
 	'admin.survey.col.visit': 'Visit',
+	'admin.survey.col.target': 'Target',
 	'admin.survey.col.patient': 'Patient',
 	'admin.survey.col.complaint': 'Chief complaint',
 	'admin.survey.col.panels': 'Panels',

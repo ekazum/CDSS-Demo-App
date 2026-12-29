@@ -186,6 +186,7 @@ function SurveyScreen() {
 								<th className={headCell}>{t('admin.survey.col.in')}</th>
 								<th className={headCell}>{t('admin.survey.col.position')}</th>
 								<th className={headCell}>{t('admin.survey.col.visit')}</th>
+								<th className={headCell}>{t('admin.survey.col.target')}</th>
 								<th className={headCell}>{t('admin.survey.col.patient')}</th>
 								<th className={headCell}>{t('admin.survey.col.complaint')}</th>
 								<th className={headCell}>{t('admin.survey.col.panels')}</th>
@@ -212,6 +213,7 @@ function SurveyScreen() {
 										</td>
 										<td className={`${bodyCell} ${position === null ? '' : 'font-semibold'}`}>{position ?? t('admin.survey.outside')}</td>
 										<td className={`${bodyCell} text-soft`}>{item.row_id}</td>
+										<td className={bodyCell}>{item.target}</td>
 										<td className={`${bodyCell} whitespace-nowrap`}>{item.age} {item.gender}</td>
 										<td className={bodyCell}>{item.chief_complaint ?? ''}</td>
 										<td className={bodyCell}>{item.panels_recorded}</td>
