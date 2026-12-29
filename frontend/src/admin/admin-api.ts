@@ -43,6 +43,11 @@ export class AdminApi {
 		return ApiCall.done(AdminApi.secret(), 'DELETE', `/admin/doctors/${doctorId}/link`);
 	}
 
+	// a doctor who has rated nothing removed, with the link and the list
+	static async deleteDoctor(doctorId: number): Promise<void> {
+		return ApiCall.done(AdminApi.secret(), 'DELETE', `/admin/doctors/${doctorId}`);
+	}
+
 	// the run on the server and every visit as the list of a doctor sees it (null: of the first doctor); null when the server refuses
 	// the secret
 	static async survey(doctorId: string | null): Promise<AdminSurveyView | null> {

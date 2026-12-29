@@ -1,4 +1,4 @@
-/* The doctors: each one's progress and link, a new link or its end, and a new doctor with a personal link. */
+/* The doctors: each one's progress and link, a new link or its end, a doctor deleted, and a new doctor with a personal link. */
 import { useEffect, useRef, useState } from 'react';
 import { Form, redirect, useActionData, useLoaderData, useNavigation, type RouteObject } from 'react-router';
 import { DemoTexts } from '../demo-texts';
@@ -12,14 +12,22 @@ import { DateFormat } from './date-format';
 import { DoctorCheck } from './doctor-check';
 import { DoctorStats } from './doctor-stats';
 
-// the change to a doctor's link that waits for the admin's yes
-type Asked = { doctorId: number; intent: 'link' | 'revoke' };
+// the change to a doctor that waits for the admin's yes
+type Asked = { doctorId: number; intent: 'link' | 'revoke' | 'delete' };
+
+// the question each change asks, its yes, and the look of the yes
+const questions = {
+	link: { ask: 'admin.doctors.askNewLink', yes: 'admin.doctors.yesNewLink', look: rowPlainButton },
+	revoke: { ask: 'admin.doctors.askRevoke', yes: 'admin.doctors.yesRevoke', look: rowWarnButton },
+	delete: { ask: 'admin.doctors.askDelete', yes: 'admin.doctors.yesDelete', look: rowWarnButton }
+} as const;
 
 const check = new DoctorCheck();
 
-// a doctor's row buttons: New link and Revoke, each asking first while the doctor holds a valid link (each button has its own key, so
-// that the one clicked is never turned into the button that sends: a click would then send without the admin's yes)
-function LinkButtons({ doctor, asked, ask, busy }: { doctor: DoctorView; asked: Asked | null; ask: (asked: Asked | null) => void; busy: boolean }) {
+// a doctor's row buttons: New link and Revoke, each asking first while the doctor holds a valid link, and Delete, which always asks and
+// is there only while the doctor has rated nothing (each button has its own key, so that the one clicked is never turned into the
+// button that sends: a click would then send without the admin's yes)
+function DoctorButtons({ doctor, asked, ask, busy }: { doctor: DoctorView; asked: Asked | null; ask: (asked: Asked | null) => void; busy: boolean }) {
 	const t = DemoTexts.get;
 	const mine = asked?.doctorId === doctor.doctor_id ? asked : null;
 	return (
@@ -27,9 +35,9 @@ function LinkButtons({ doctor, asked, ask, busy }: { doctor: DoctorView; asked: 
 			<input type="hidden" name="doctor_id" value={doctor.doctor_id} />
 			{mine ? (
 				<>
-					<span key="question" className="text-sm font-medium">{t(mine.intent === 'link' ? 'admin.doctors.askNewLink' : 'admin.doctors.askRevoke')}</span>
-					<button key="yes" type="submit" name="intent" value={mine.intent} disabled={busy} className={mine.intent === 'link' ? rowPlainButton : rowWarnButton}>
-						{t(mine.intent === 'link' ? 'admin.doctors.yesNewLink' : 'admin.doctors.yesRevoke')}
+					<span key="question" className="text-sm font-medium">{t(questions[mine.intent].ask)}</span>
+					<button key="yes" type="submit" name="intent" value={mine.intent} disabled={busy} className={questions[mine.intent].look}>
+						{t(questions[mine.intent].yes)}
 					</button>
 					<button key="cancel" type="button" onClick={() => ask(null)} className={rowQuietButton}>{t('admin.doctors.cancel')}</button>
 				</>
@@ -40,6 +48,9 @@ function LinkButtons({ doctor, asked, ask, busy }: { doctor: DoctorView; asked: 
 				</>
 			) : (
 				<button key="link" type="submit" name="intent" value="link" disabled={busy} className={rowPlainButton}>{t('admin.doctors.newLink')}</button>
+			)}
+			{!mine && doctor.last_rating_at === null && (
+				<button key="ask-delete" type="button" onClick={() => ask({ doctorId: doctor.doctor_id, intent: 'delete' })} className={rowWarnButton}>{t('admin.doctors.delete')}</button>
 			)}
 		</Form>
 	);
@@ -103,7 +114,7 @@ function DoctorsScreen() {
 											{doctor.last_rating_at ? DateFormat.short(doctor.last_rating_at) : t('admin.doctors.noRating')}
 										</td>
 										<td className={bodyCell}><LinkState valid={doctor.link_valid} /></td>
-										<td className={bodyCell}><LinkButtons doctor={doctor} asked={asked} ask={setAsked} busy={busy} /></td>
+										<td className={bodyCell}><DoctorButtons doctor={doctor} asked={asked} ask={setAsked} busy={busy} /></td>
 									</tr>
 								))}
 							</tbody>
@@ -171,7 +182,7 @@ export const adminDoctorsRoute: RouteObject = {
 	element: <DoctorsScreen />,
 	// the doctors with their progress; the sign-in when the server refuses the secret
 	loader: async () => await AdminApi.doctors() ?? redirect(AdminPaths.signIn()),
-	// a doctor added, a new link made, or a link ended; a new link's token goes back to the screen, which shows it this once
+	// a doctor added, a new link made, a link ended, or a doctor deleted; a new link's token goes back to the screen, which shows it this once
 	action: async ({ request }) => {
 		const form = await request.formData();
 		const doctorId = Number(form.get('doctor_id'));
@@ -179,6 +190,7 @@ export const adminDoctorsRoute: RouteObject = {
 			case 'add': return AdminApi.addDoctor(String(form.get('name') ?? '').trim());
 			case 'link': return AdminApi.newLink(doctorId);
 			case 'revoke': await AdminApi.revoke(doctorId); return null;
+			case 'delete': await AdminApi.deleteDoctor(doctorId); return null;
 			default: return null;
 		}
 	}

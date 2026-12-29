@@ -108,6 +108,14 @@ class AdminService:
             raise NotFoundError(f"no doctor {doctor_id}")
         logger.info("AdminService: the link of doctor %d revoked.", doctor_id)
 
+    def delete_doctor(self, doctor_id: int) -> None:
+        """Remove a doctor who has rated nothing, with the link and the list.
+
+        Raises ``NotFoundError`` for an unknown ``doctor_id``, and
+        ``ConflictError`` for a doctor with a rating.
+        """
+        self._lists.delete_doctor(doctor_id)
+
     def access(self) -> AccessView:
         """When the valid upload token and the valid Claude token were made."""
         made = self._ratings.access()

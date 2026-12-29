@@ -138,6 +138,23 @@ class RatingsStore(SqliteStore):
                 (doctor_id,)).fetchone()
         return found is not None
 
+    def delete_doctor(self, doctor_id: int) -> bool:
+        """Remove a doctor who has rated nothing, with the link and the list, in one transaction.
+
+        Returns whether the doctor was removed: ``False`` for an unknown
+        doctor and for one with a rating; nothing changes then.
+        """
+        with self._lock, self._connect() as db:
+            cursor = db.execute(
+                f"DELETE FROM {DOCTORS_TABLE} WHERE doctor_id = ? "
+                f"AND NOT EXISTS (SELECT 1 FROM {RATINGS_TABLE} WHERE doctor_id = ?)", (doctor_id, doctor_id))
+            if cursor.rowcount != 1:
+                return False
+            db.execute(f"DELETE FROM {LISTS_TABLE} WHERE doctor_id = ?", (doctor_id,))
+            db.execute(f"DELETE FROM {UNDO_TABLE} WHERE doctor_id = ?", (doctor_id,))
+        logger.info("RatingsStore: doctor %d deleted.", doctor_id)
+        return True
+
     def lists(self) -> dict[int, list[int]]:
         """The cases of each doctor who has any, in the doctor's order, by ``doctor_id``."""
         lists: dict[int, list[int]] = {}

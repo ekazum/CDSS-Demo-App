@@ -71,8 +71,8 @@ steps revealed, so every request is answered from CDSS-data alone.
 Each doctor has a list of cases in an order of its own, and an ED visit belongs to one doctor's list. The backend
 identifies a doctor by a personal link, opens the cases one by one as the doctor rates them, and stores each rating
 when it is submitted. A rated case stays open, and the doctor returns to it and changes its rating. The admin
-functions create and revoke links, choose each doctor's cases among the cases of CDSS-data, show the progress of each
-doctor, and export the ratings as CSV.
+functions create and revoke links, delete a doctor with no ratings, choose each doctor's cases among the cases of
+CDSS-data, show the progress of each doctor, and export the ratings as CSV.
 
 The backend receives a new CDSS-data over HTTPS and checks it before anything changes. It keeps every run it receives
 as a file of its own and never replaces or deletes one. The run it serves, the active run, is a copy of one of them. A

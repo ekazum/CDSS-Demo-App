@@ -59,6 +59,11 @@ class AdminApi:
             """End a doctor's link."""
             self._admin.revoke(doctor_id)
 
+        @router.delete("/doctors/{doctor_id}", status_code=204)
+        def delete_doctor(doctor_id: int) -> None:
+            """Remove a doctor who has rated nothing."""
+            self._admin.delete_doctor(doctor_id)
+
         @router.get("/survey")
         def survey(doctor_id: int | None = None) -> AdminSurveyView:
             """The run on the server and every case with its place in the doctor's list."""

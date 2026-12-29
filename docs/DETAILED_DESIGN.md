@@ -245,6 +245,7 @@ either.
 
 - **Doctors** with their progress, last rating and link state. A link token is made once, returned once, and stored
   as its SHA-256 hash; a new link ends the earlier one, and a revoked link keeps the doctor and the ratings.
+  Only a doctor with no ratings can be deleted, which frees the visits of the list.
 - **The survey screen**: the run's identity, the doctors, and for the picked doctor every case the list may hold, with
   its target, kind, chief complaint, words of presentation, steps, outcome and place in the list.
 - **Ratings** with the judge's scores beside them, and the CSV export: one row per rating, UTF-8 with a byte
@@ -350,7 +351,7 @@ or `AdminApi`; component state holds only what the screen itself changes.
   final risk at the end, by the target's name; each step replaces the address, so Back leaves the journey.
 - **Rating**: the tests and their order first, then the explanation and its two questions, then the review.
 
-**Admin's screens**, under `/admin`: **Sign in**, **Doctors** (links: new link and revoke ask first), **Survey** (the
+**Admin's screens**, under `/admin`: **Sign in**, **Doctors** (new link, revoke and delete ask first), **Survey** (the
 run, the upload of a new run, and the table of every case with its filters and the survey's order), **Ratings** (each
 visit's judge scores and every doctor's rating), and **Access** (the two tokens, each shown once).
 

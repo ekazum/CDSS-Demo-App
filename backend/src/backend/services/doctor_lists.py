@@ -84,6 +84,18 @@ class DoctorLists:
             self._check(doctor_id, [row_id for row_id in kept if row_id in recorded])
             self._ratings.restore_list(doctor_id)
 
+    def delete_doctor(self, doctor_id: int) -> None:
+        """Remove a doctor who has rated nothing; the visits of the list are free again.
+
+        Raises ``NotFoundError`` for an unknown doctor, and
+        ``ConflictError`` for one with a rating; nothing changes then.
+        """
+        with self._changing:
+            if self._ratings.doctor_name(doctor_id) is None:
+                raise NotFoundError(f"no doctor {doctor_id}")
+            if not self._ratings.delete_doctor(doctor_id):
+                raise ConflictError(f"doctor {doctor_id} has ratings; nothing was deleted")
+
     def _check(self, doctor_id: int, row_ids: list[int]) -> None:
         """Raise when the doctor may not have exactly these cases, naming the ones in the way."""
         if self._ratings.doctor_name(doctor_id) is None:
