@@ -18,6 +18,10 @@ logger = logging.getLogger(__name__)
 
 # Name CDSS gives the section of a case's presentation that holds the chief complaint.
 CHIEF_COMPLAINT_SECTION = "Chief complaint"
+# Between the targets of a run of several, in the run's identity.
+TARGET_SEPARATOR = ","
+# Target of a visit whose own target CDSS-data does not name.
+UNKNOWN_TARGET = "unknown"
 
 
 class VisitIndex:
@@ -84,7 +88,13 @@ class VisitIndex:
 
     @staticmethod
     def _short_target(target: str) -> str:
-        """The short name of a target's label column: "y1" of "y1_hospitalize"."""
+        """The short name of a target's label column: "y1" of "y1_hospitalize".
+
+        ``UNKNOWN_TARGET`` for none and for a list of several, which does not
+        say which one is the visit's.
+        """
+        if not target or TARGET_SEPARATOR in target:
+            return UNKNOWN_TARGET
         return target.split("_", 1)[0]
 
     @staticmethod

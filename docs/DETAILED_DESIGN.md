@@ -299,8 +299,9 @@ sub-policies, final risk) and a full-text index of each visit's presentation and
 `VisitPicker` filters and draws: "mixed" with `random.Random(seed)`, outcomes alternated when half positive, or
 "fewest_words". A prediction counts as right when the final risk, read at 50%, agrees with the outcome. A
 visit's target is the `target` of its case row where the file has one, else the run's `target` in `meta`, by its short
-name: `y1`, `y2` or `y3`. `list` alone answers with single visits: the `row_id`, the chief complaint and the values.
-Every other answer is numbers, ranges, and target and sub-policy names.
+name: `y1`, `y2` or `y3`. In a run of several targets whose case rows name none, it is `unknown`. `list` alone answers
+with single visits: the `row_id`, the chief complaint and the values. Every other answer is numbers, ranges, and target
+and sub-policy names.
 
 ### 6.9 HTTP API
 
