@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.models.case_kind import CaseKind
+from backend.models.case_kind import CaseKind, ControlType
 
 
 class VisitFilter(BaseModel):
@@ -16,6 +16,9 @@ class VisitFilter(BaseModel):
         "any", description="The prediction target of the visit; describe counts the visits of each")
     kind: CaseKind | Literal["any"] = Field(
         "any", description="What the visit is: the agent's journey, the real one, or a control")
+    control_type: ControlType | Literal["any"] = Field(
+        "any", description="Only controls of this type: other_tests, with another patient's tests, or reversed, "
+                           "with the tests in the reversed order")
     outcome: Literal["positive", "negative", "any"] = Field(
         "any", description="The true value of the visit's target: positive or negative")
     age_min: int | None = Field(None, ge=0, description="Youngest patient age, in years")

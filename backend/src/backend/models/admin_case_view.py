@@ -8,6 +8,8 @@ class AdminCaseView(BaseModel):
 
     ``target`` is the short name of the case's target, such as "y1", or
     "unknown", and ``kind`` what the case is: "agent", "real" or "control".
+    ``control_type`` is "other_tests" or "reversed" for a control, and ``None``
+    for another kind or where the file does not say.
     Cases with the same ``visit`` are one ED visit. ``position`` is ``None``
     outside the picked doctor's list, and ``offered`` tells whether that list
     may hold the case. ``doctor_name`` is the doctor whose list holds it.
@@ -21,6 +23,7 @@ class AdminCaseView(BaseModel):
     row_id: int
     target: str
     kind: str
+    control_type: str | None
     visit: int
     age: int
     gender: str

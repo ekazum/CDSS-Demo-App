@@ -194,6 +194,8 @@ function SurveyScreen() {
 							<option value="agent">{t('admin.survey.kind.agent')}</option>
 							<option value="real">{t('admin.survey.kind.real')}</option>
 							<option value="control">{t('admin.survey.kind.control')}</option>
+							<option value="reversed">{t('admin.survey.kind.reversed')}</option>
+							<option value="other_tests">{t('admin.survey.kind.otherTests')}</option>
 						</select>
 					</div>
 					<div className="flex flex-col gap-1.5">
@@ -252,7 +254,7 @@ function SurveyScreen() {
 										<td className={`${bodyCell} ${position === null ? '' : 'font-semibold'}`}>{position ?? t('admin.survey.outside')}</td>
 										<td className={`${bodyCell} text-soft`}>{item.row_id}</td>
 										<td className={bodyCell}>{item.target}</td>
-										<td className={bodyCell}>{item.kind}</td>
+										<td className={bodyCell}>{SurveyOrder.kind(item)}</td>
 										<td className={`${bodyCell} whitespace-nowrap`}>{item.age} {item.gender}</td>
 										<td className={bodyCell}>{item.chief_complaint ?? ''}</td>
 										<td className={bodyCell}>{item.panels_recorded}</td>

@@ -22,7 +22,7 @@ from backend.models.access_view import AccessView
 from backend.models.admin_case_view import AdminCaseView
 from backend.models.admin_ratings_view import AdminRatingsView
 from backend.models.admin_survey_view import AdminSurveyView
-from backend.models.case_kind import case_kind
+from backend.models.case_kind import case_kind, control_type
 from backend.models.doctor_link_view import DoctorLinkView
 from backend.models.doctor_rating_view import DoctorRatingView
 from backend.models.doctor_view import DoctorView
@@ -157,6 +157,7 @@ class AdminService:
                     row_id=case["row_id"],
                     target=self._short_target(case.get("target")),
                     kind=case_kind(case),
+                    control_type=control_type(case),
                     visit=visits.of(int(case["row_id"])),
                     age=case["age"],
                     gender=case["gender"],

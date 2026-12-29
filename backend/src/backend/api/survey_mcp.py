@@ -19,7 +19,7 @@ from starlette.types import ASGIApp
 
 from backend.errors.conflict_error import ConflictError
 from backend.errors.not_found_error import NotFoundError
-from backend.models.case_kind import CaseKind
+from backend.models.case_kind import KindChoice
 from backend.models.visit_filter import VisitFilter
 from backend.services.survey_assistant import MAX_LISTED, SurveyAssistant
 from backend.services.visit_picker import Order
@@ -84,21 +84,24 @@ class SurveyMcp:
         @server.tool(name="list", annotations=READ_ONLY)
         def list_visits(filters: VisitFilter | None = None, limit: int = MAX_LISTED,
                         offset: int = 0, doctor: int | str | None = None) -> dict[str, Any]:
-            """The visits that match the filters, one row each: visit number, target, kind, label (1 is positive),
-            age, sex, chief complaint, steps, tests, words, final risk, in survey, the doctor who has it, rated.
-            With a doctor, only visits that can still be added to that doctor's list. Changes nothing.
+            """The visits that match the filters, one row each: visit number, target, kind, control_type (for a
+            control), label (1 is positive), age, sex, chief complaint, steps, tests, words, final risk, in survey,
+            the doctor who has it, rated. With a doctor, only visits that can still be added to that doctor's list.
+            Changes nothing.
 
             matching counts every match; when it is more than the rows listed, ask again with a higher offset.
             """
             return self._answer(lambda: assistant.listing(filters or VisitFilter(), limit, offset, doctor))
 
         @server.tool(annotations=CHANGES_SURVEY)
-        def choose(doctor: int | str, how_many: int | None = None, kinds: dict[CaseKind, int] | None = None,
+        def choose(doctor: int | str, how_many: int | None = None, kinds: dict[KindChoice, int] | None = None,
                    filters: VisitFilter | None = None, half_positive: bool = False,
                    order: Order = "mixed", add: bool = False, seed: int = 0) -> dict[str, Any]:
             """Choose visits that match the filters and make them the list of the doctor, given by name or number.
 
             Give how_many visits, or kinds, the number of each kind, such as {"agent": 7, "real": 2, "control": 1}.
+            In kinds, "control" takes controls of either type, and "other_tests" (another patient's tests) or
+            "reversed" (the tests in the reversed order) controls of that type.
             Visits another doctor has are never taken, nor one patient visit twice. half_positive, with how_many,
             takes half positive and half negative. order "mixed" draws at random and mixes the kinds or the
             outcomes; "fewest_words" takes the shortest presentations first. add puts them after the visits

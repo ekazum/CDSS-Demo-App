@@ -10,7 +10,7 @@ from typing import Any
 
 from cdss_data import CdssDataStore
 
-from backend.models.case_kind import case_kind
+from backend.models.case_kind import case_kind, control_type
 from backend.services.session_replayer import SessionReplayer
 from backend.services.visit_features import VisitFeatures
 from backend.services.visit_numbers import VisitNumbers
@@ -76,6 +76,7 @@ class VisitIndex:
                 row_id=row_id,
                 visit=numbers.of(row_id),
                 kind=case_kind(case),
+                control_type=control_type(case),
                 target=self._short_target(str(case.get("target") or run_target)),
                 label=int(case["label"]),
                 age=int(case["age"]),

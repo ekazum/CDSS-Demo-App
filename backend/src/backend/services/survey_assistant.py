@@ -15,7 +15,7 @@ from typing import Any
 from cdss_data import CdssDataStore
 
 from backend.errors.not_found_error import NotFoundError
-from backend.models.case_kind import CaseKind
+from backend.models.case_kind import KindChoice
 from backend.models.visit_filter import VisitFilter
 from backend.services.doctor_lists import DoctorLists
 from backend.services.visit_features import VisitFeatures
@@ -53,6 +53,7 @@ class SurveyAssistant:
             "visits": len(visits),
             "targets": self._targets(visits),
             "kinds": self._kinds(visits),
+            "control_types": self._control_types(visits),
             **self._outcomes(visits),
             "ranges": {
                 "age": self._spread([visit.age for visit in visits]),
@@ -95,7 +96,7 @@ class SurveyAssistant:
                 for visit in matching[offset:offset + limit]]
         return {"matching": len(matching), "offset": offset, "listed": len(rows), "visits": rows}
 
-    def choose(self, doctor: int | str, how_many: int | None, kinds: dict[CaseKind, int] | None, rule: VisitFilter,
+    def choose(self, doctor: int | str, how_many: int | None, kinds: dict[KindChoice, int] | None, rule: VisitFilter,
                half_positive: bool, order: Order, add: bool, seed: int) -> dict[str, Any]:
         """Choose visits that match ``rule`` and make them the doctor's list, or add them after it.
 
@@ -144,6 +145,7 @@ class SurveyAssistant:
         return {
             "chosen": len(chosen),
             "kinds": self._kinds(chosen),
+            "control_types": self._control_types(chosen),
             **self._outcomes(chosen),
             "words": self._spread([visit.words for visit in chosen]),
             "steps": self._spread([visit.steps for visit in chosen]),
@@ -179,6 +181,7 @@ class SurveyAssistant:
             "rated": sum(rated[doctor_id] for doctor_id in shown),
             "targets": self._targets(listed),
             "kinds": self._kinds(listed),
+            "control_types": self._control_types(listed),
             **self._outcomes(listed),
             "words": self._spread([visit.words for visit in listed]),
             "steps": self._spread([visit.steps for visit in listed]),
@@ -249,12 +252,18 @@ class SurveyAssistant:
         return dict(sorted(Counter(visit.kind for visit in visits).items()))
 
     @staticmethod
+    def _control_types(visits: list[VisitFeatures]) -> dict[str, int]:
+        """How many of the visits are of each control type."""
+        return dict(sorted(Counter(visit.control_type for visit in visits if visit.control_type is not None).items()))
+
+    @staticmethod
     def _row(visit: VisitFeatures, holder: str | None, rated: bool) -> dict[str, Any]:
         """One visit as ``listing`` shows it. Any: a JSON row of mixed values."""
         return {
             "visit": visit.row_id,
             "target": visit.target,
             "kind": visit.kind,
+            "control_type": visit.control_type,
             "label": visit.label,
             "age": visit.age,
             "sex": visit.gender,

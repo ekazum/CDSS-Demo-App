@@ -1,4 +1,5 @@
 /* A doctor's list as the admin edits it before saving: the visits in it, in their order. */
+import { DemoTexts } from '../demo-texts';
 import type { AdminCaseView } from './admin-api';
 
 export class SurveyOrder {
@@ -34,6 +35,13 @@ export class SurveyOrder {
 	// the visits of the list whose outcome is positive
 	static positive(cases: AdminCaseView[], rowIds: number[]): number {
 		return cases.filter(item => item.label === 1 && rowIds.includes(item.row_id)).length;
+	}
+
+	// what a visit is, and for a control which one, in words
+	static kind(item: AdminCaseView): string {
+		if (item.control_type === 'reversed') return DemoTexts.get('admin.survey.kind.reversed');
+		if (item.control_type === 'other_tests') return DemoTexts.get('admin.survey.kind.otherTests');
+		return item.kind;
 	}
 
 	// whether the list holds another case of the same patient visit, under another target

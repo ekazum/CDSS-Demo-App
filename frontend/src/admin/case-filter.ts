@@ -7,7 +7,7 @@ export type ShowFilter = 'all' | 'in' | 'out';
 export type OutcomeFilter = 'any' | 'positive' | 'negative';
 // the most words a visit's presentation may hold to be shown; 0 for any length
 export type LengthFilter = 0 | 300 | 600;
-export type KindFilter = 'any' | 'agent' | 'real' | 'control';
+export type KindFilter = 'any' | 'agent' | 'real' | 'control' | 'reversed' | 'other_tests';
 export type RowOrder = 'survey' | 'words';
 
 export class CaseFilter {
@@ -17,7 +17,7 @@ export class CaseFilter {
 		const place = (item: AdminCaseView) => { const at = rowIds.indexOf(item.row_id); return at < 0 ? rowIds.length : at; };
 		return cases
 			.filter(item => item.offered)
-			.filter(item => kind === 'any' || item.kind === kind)
+			.filter(item => kind === 'any' || item.kind === kind || item.control_type === kind)
 			.filter(item => show === 'all' || (show === 'in') === rowIds.includes(item.row_id))
 			.filter(item => outcome === 'any' || (outcome === 'positive') === (item.label === 1))
 			.filter(item => length === 0 || item.words <= length)

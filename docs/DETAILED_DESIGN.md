@@ -235,7 +235,9 @@ and an optional review; submitting again replaces it. Cases taken out of a list 
 `DoctorLists` is the one place that changes a list, for the admin and for the MCP. It keeps each ED visit with one
 doctor: the one whose list holds a case of it, or who rated one. Cases that name a target are numbered by their visit
 and one more digit, so `VisitNumbers` tells which cases are the same visit. A case has a kind, `agent`, `real` or
-`control`, from the `kind` of its row, and `agent` where the row names none; only the admin and the MCP see it.
+`control`, from the `kind` of its row, and `agent` where the row names none. A
+control has a `control_type`, `other_tests` or `reversed`, where the file gives one. Only the admin and the MCP see
+either.
 
 ### 6.4 Admin
 

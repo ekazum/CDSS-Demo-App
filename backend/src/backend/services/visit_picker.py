@@ -71,7 +71,7 @@ class VisitPicker:
     @staticmethod
     def pick_kinds(candidates: list[VisitFeatures], kinds: dict[str, int], order: Order,
                    seed: int) -> list[VisitFeatures]:
-        """Choose the given number of visits of each kind, mixed, or the shortest first.
+        """Choose the given number of visits of each kind or control type, mixed, or the shortest first.
 
         Raises ``ValueError`` for a negative number, for a sum outside 1 to
         ``MAX_CHOICE``, and when too few visits of a kind match.
@@ -81,7 +81,8 @@ class VisitPicker:
         VisitPicker._check_count(sum(kinds.values()))
         rng = random.Random(seed)
         chosen = [visit for group in VisitPicker._draw(
-            [(kind, [visit for visit in candidates if visit.kind == kind], count) for kind, count in kinds.items()],
+            [(kind, [visit for visit in candidates if kind in (visit.kind, visit.control_type)], count)
+             for kind, count in kinds.items()],
             order, rng) for visit in group]
         if order == "fewest_words":
             return sorted(chosen, key=VisitPicker._length)
@@ -154,6 +155,7 @@ class VisitPicker:
             return (low is None or value >= low) and (high is None or value <= high)
         return ((rule.target == "any" or visit.target == rule.target)
                 and (rule.kind == "any" or visit.kind == rule.kind)
+                and (rule.control_type == "any" or visit.control_type == rule.control_type)
                 and (rule.outcome == "any" or (visit.label == 1) == (rule.outcome == "positive"))
                 and (rule.sex == "any" or visit.gender == rule.sex)
                 and within(visit.age, rule.age_min, rule.age_max)
