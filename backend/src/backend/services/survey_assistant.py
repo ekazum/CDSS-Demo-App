@@ -1,7 +1,8 @@
-"""``SurveyAssistant`` — what the cdss-survey MCP's tools answer: counts about the visits, and the survey chosen.
+"""``SurveyAssistant`` — what the cdss-survey MCP's tools answer: the visits counted or listed, and the survey chosen.
 
-Every answer is numbers and ranges, and the names of the sub-policies:
-never a visit's text, values or ``row_id``. A choice is written to the
+``listing`` names visits by ``row_id``, with their chief complaint and
+values; every other answer is numbers and ranges, and the names of the
+targets and sub-policies. A choice is written to the
 survey by ``RatingsStore.choose_survey``, which keeps the earlier list for
 one undo.
 """
@@ -21,6 +22,9 @@ from backend.store.ratings_store import RatingsStore
 
 logger = logging.getLogger(__name__)
 
+# Most visits one listing returns.
+MAX_LISTED = 200
+
 
 class SurveyAssistant:
     """Answers the cdss-survey tools from the visit index and the ratings store."""
@@ -34,7 +38,7 @@ class SurveyAssistant:
         self._picker = picker or VisitPicker()
 
     def describe(self) -> dict[str, Any]:
-        """The run, its visits by outcome, the ranges to filter by, the sub-policies, and the survey.
+        """The run, its visits by target and outcome, the ranges to filter by, the sub-policies, and the survey.
 
         Any: a JSON answer of mixed values.
         """
@@ -43,6 +47,7 @@ class SurveyAssistant:
         return {
             "run": self._data.meta().get("run_label"),
             "visits": len(visits),
+            "targets": self._targets(visits),
             **self._outcomes(visits),
             "ranges": {
                 "age": self._spread([visit.age for visit in visits]),
@@ -61,7 +66,25 @@ class SurveyAssistant:
         matching = self._matching(rule)
         return {"matching": len(matching), **self._outcomes(matching)}
 
-    def choose(self, how_many: int, rule: VisitFilter, half_admitted: bool, order: Order,
+    def listing(self, rule: VisitFilter, limit: int, offset: int) -> dict[str, Any]:
+        """The visits that match ``rule``, one row each in ``row_id`` order: ``limit`` of them after ``offset``.
+
+        ``matching`` counts them all. Raises ``ValueError`` for a ``limit``
+        outside 1 to ``MAX_LISTED`` and a negative ``offset``. Any: a JSON
+        answer of mixed values.
+        """
+        if not 1 <= limit <= MAX_LISTED:
+            raise ValueError(f"list between 1 and {MAX_LISTED} visits at a time")
+        if offset < 0:
+            raise ValueError("offset must be 0 or more")
+        matching = self._matching(rule)
+        survey = set(self._listed())
+        rated = {rating.row_id for rating in self._ratings.ratings()}
+        rows = [self._row(visit, visit.row_id in survey, visit.row_id in rated)
+                for visit in matching[offset:offset + limit]]
+        return {"matching": len(matching), "offset": offset, "listed": len(rows), "visits": rows}
+
+    def choose(self, how_many: int, rule: VisitFilter, half_positive: bool, order: Order,
                add: bool, seed: int) -> dict[str, Any]:
         """Choose ``how_many`` visits that match ``rule`` and make them the survey, or add them after it.
 
@@ -72,7 +95,28 @@ class SurveyAssistant:
         candidates = self._matching(rule)
         if add:
             candidates = [visit for visit in candidates if visit.row_id not in set(survey)]
-        chosen = self._picker.pick(candidates, how_many, half_admitted, order, seed)
+        chosen = self._picker.pick(candidates, how_many, half_positive, order, seed)
+        return self._put(chosen, survey, add)
+
+    def select(self, row_ids: list[int], add: bool) -> dict[str, Any]:
+        """Make the visits of these numbers the survey, in this order, or add them after it.
+
+        Raises ``ValueError`` for a number that is unknown, given twice, or
+        already in the survey when adding; nothing changes then. Any: a JSON
+        answer of mixed values.
+        """
+        survey = self._listed()
+        chosen = self._picker.named(self._index.visits(), row_ids)
+        already = [row_id for row_id in row_ids if row_id in set(survey)] if add else []
+        if already:
+            raise ValueError(f"already in the survey: {already}; nothing was changed")
+        return self._put(chosen, survey, add)
+
+    def _put(self, chosen: list[VisitFeatures], survey: list[int], add: bool) -> dict[str, Any]:
+        """Make the chosen visits the survey, or add them after ``survey``, keeping the earlier list for one undo.
+
+        Any: a JSON answer of mixed values.
+        """
         row_ids = [visit.row_id for visit in chosen]
         new_survey = survey + row_ids if add else row_ids
         self._ratings.choose_survey(new_survey)
@@ -103,6 +147,7 @@ class SurveyAssistant:
         rated = Counter(rating.row_id for rating in self._ratings.ratings())
         return {
             "visits": len(listed),
+            "targets": self._targets(listed),
             **self._outcomes(listed),
             "words": self._spread([visit.words for visit in listed]),
             "steps": self._spread([visit.steps for visit in listed]),
@@ -124,9 +169,32 @@ class SurveyAssistant:
 
     @staticmethod
     def _outcomes(visits: list[VisitFeatures]) -> dict[str, int]:
-        """How many of the visits were admitted and how many not."""
-        admitted = sum(visit.label == 1 for visit in visits)
-        return {"admitted": admitted, "not_admitted": len(visits) - admitted}
+        """How many of the visits are positive for their target and how many negative."""
+        positive = sum(visit.label == 1 for visit in visits)
+        return {"positive": positive, "negative": len(visits) - positive}
+
+    @staticmethod
+    def _targets(visits: list[VisitFeatures]) -> dict[str, int]:
+        """How many of the visits each target has, by its short name."""
+        return dict(sorted(Counter(visit.target for visit in visits).items()))
+
+    @staticmethod
+    def _row(visit: VisitFeatures, in_survey: bool, rated: bool) -> dict[str, Any]:
+        """One visit as ``listing`` shows it. Any: a JSON row of mixed values."""
+        return {
+            "visit": visit.row_id,
+            "target": visit.target,
+            "label": visit.label,
+            "age": visit.age,
+            "sex": visit.gender,
+            "chief_complaint": visit.chief_complaint,
+            "steps": visit.steps,
+            "tests": visit.tests,
+            "words": visit.words,
+            "final_risk": round(visit.final_risk, 3),
+            "in_survey": in_survey,
+            "rated": rated,
+        }
 
     @staticmethod
     def _spread(values: list[float]) -> dict[str, float] | None:

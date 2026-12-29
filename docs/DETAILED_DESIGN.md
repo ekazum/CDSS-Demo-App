@@ -281,21 +281,26 @@ its counts and whether it is active, and names no case. Whatever fails, the kept
 ### 6.8 cdss-survey MCP
 
 The MCP server at `/mcp`: streamable HTTP, stateless, JSON answers, behind `McpGate`, which lets only the Claude
-token through. `SurveyMcp` holds five tools, each a call of `SurveyAssistant`:
+token through. `SurveyMcp` holds seven tools, each a call of `SurveyAssistant`:
 
 | Tool             | Does                                                                         |
 |------------------|------------------------------------------------------------------------------|
-| `describe`       | The run, its visits by outcome, the range of each feature, the sub-policies  |
+| `describe`       | The run, its visits by target and outcome, the feature ranges, sub-policies  |
 | `count`          | How many visits match a `VisitFilter`, by outcome                            |
+| `list`           | The visits that match a `VisitFilter`, one row each, up to 200 at a time     |
 | `choose`         | Picks N matching visits and makes them the survey, or adds them after it     |
-| `undo_choose`    | Puts back the survey as it was before the last `choose`, once                |
-| `survey_summary` | The survey now, in numbers                                                   |
+| `select`         | Makes the visits of given numbers the survey, in that order, or adds them    |
+| `undo_choose`    | Puts back the survey as it was before the last `choose` or `select`, once    |
+| `survey_summary` | The survey now, in numbers, its visits by target and outcome                 |
 
-`VisitIndex` keeps one `VisitFeatures` per case (outcome, age, sex, words, steps, tests, sub-policies, final risk)
-and a full-text index of each visit's presentation and test results, both rebuilt when `cdss-data.db` changes.
-`VisitPicker` filters and draws: "mixed" with `random.Random(seed)`, outcomes alternated when half admitted, or
-"fewest_words". A prediction counts as right when the final risk, read at 50%, agrees with the outcome. Every answer
-is numbers, ranges and sub-policy names; never a visit's text, values or `row_id`.
+`VisitIndex` keeps one `VisitFeatures` per case (target, outcome, age, sex, chief complaint, words, steps, tests,
+sub-policies, final risk) and a full-text index of each visit's presentation and test results, both rebuilt when
+`cdss-data.db` changes.
+`VisitPicker` filters and draws: "mixed" with `random.Random(seed)`, outcomes alternated when half positive, or
+"fewest_words". A prediction counts as right when the final risk, read at 50%, agrees with the outcome. A
+visit's target is the `target` of its case row where the file has one, else the run's `target` in `meta`, by its short
+name: `y1`, `y2` or `y3`. `list` alone answers with single visits: the `row_id`, the chief complaint and the values.
+Every other answer is numbers, ranges, and target and sub-policy names.
 
 ### 6.9 HTTP API
 

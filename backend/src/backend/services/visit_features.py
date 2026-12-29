@@ -5,18 +5,21 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class VisitFeatures:
-    """A case of CDSS-data: its outcome, patient, presentation length, journey and final risk.
+    """A case of CDSS-data: its target and outcome, patient, presentation length, journey and final risk.
 
-    ``label`` is 1 for an admitted visit. ``words`` counts the presentation
+    ``target`` is the short name of the prediction target, such as "y1", and
+    ``label`` its true value, 1 for positive. ``words`` counts the presentation
     the doctor reads before the journey; ``steps`` and ``tests`` are the
     journey as the doctor sees it; ``sub_policies`` the sub-policies that
     ordered its tests.
     """
 
     row_id: int
+    target: str
     label: int
     age: int
     gender: str
+    chief_complaint: str | None
     words: int
     steps: int
     tests: int

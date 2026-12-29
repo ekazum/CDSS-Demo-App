@@ -6,6 +6,7 @@ upload, so it always describes the run the doctors see.
 
 import logging
 import threading
+from typing import Any
 
 from cdss_data import CdssDataStore
 
@@ -14,6 +15,9 @@ from backend.services.visit_features import VisitFeatures
 from backend.store.visit_text_index import VisitTextIndex
 
 logger = logging.getLogger(__name__)
+
+# Name CDSS gives the section of a case's presentation that holds the chief complaint.
+CHIEF_COMPLAINT_SECTION = "Chief complaint"
 
 
 class VisitIndex:
@@ -51,18 +55,22 @@ class VisitIndex:
         """Read every case, its presentation and its journey."""
         visits: list[VisitFeatures] = []
         documents: dict[int, str] = {}
+        run_target = self._data.meta().get("target", "")
         for case in self._data.cases():
             row_id = int(case["row_id"])
             episode = self._data.episode(row_id)
             if episode is None:
                 continue
             summary = self._replayer.summary(row_id)
-            presentation = " ".join(str(section["text"] or "") for section in episode["snapshot"]["visible"])
+            sections = episode["snapshot"]["visible"]
+            presentation = " ".join(str(section["text"] or "") for section in sections)
             visits.append(VisitFeatures(
                 row_id=row_id,
+                target=self._short_target(str(case.get("target") or run_target)),
                 label=int(case["label"]),
                 age=int(case["age"]),
                 gender=str(case["gender"]),
+                chief_complaint=self._chief_complaint(sections),
                 words=len(presentation.split()),
                 steps=summary.steps,
                 tests=summary.tests,
@@ -73,3 +81,16 @@ class VisitIndex:
         self._visits = visits
         self._text = VisitTextIndex(documents)
         logger.info("VisitIndex: %d visits of run %s.", len(visits), self._data.meta().get("run_id"))
+
+    @staticmethod
+    def _short_target(target: str) -> str:
+        """The short name of a target's label column: "y1" of "y1_hospitalize"."""
+        return target.split("_", 1)[0]
+
+    @staticmethod
+    def _chief_complaint(sections: list[dict[str, Any]]) -> str | None:
+        """The chief complaint among the presentation's sections. Any: a section is CDSS's decoded JSON."""
+        for section in sections:
+            if section["display_name"] == CHIEF_COMPLAINT_SECTION:
+                return None if section["text"] is None else str(section["text"])
+        return None

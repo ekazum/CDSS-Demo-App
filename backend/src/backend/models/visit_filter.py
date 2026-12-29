@@ -1,4 +1,4 @@
-"""``VisitFilter`` — the visits a cdss-survey tool counts or chooses from; every condition is optional."""
+"""``VisitFilter`` — the visits a cdss-survey tool counts, lists or chooses from; every condition is optional."""
 
 from typing import Literal
 
@@ -10,8 +10,10 @@ class VisitFilter(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    outcome: Literal["admitted", "not_admitted", "any"] = Field(
-        "any", description="The true outcome of the visit: admitted to hospital or not")
+    target: Literal["y1", "y2", "y3", "any"] = Field(
+        "any", description="The prediction target of the visit; describe counts the visits of each")
+    outcome: Literal["positive", "negative", "any"] = Field(
+        "any", description="The true value of the visit's target: positive or negative")
     age_min: int | None = Field(None, ge=0, description="Youngest patient age, in years")
     age_max: int | None = Field(None, ge=0, description="Oldest patient age, in years")
     sex: Literal["F", "M", "any"] = "any"
