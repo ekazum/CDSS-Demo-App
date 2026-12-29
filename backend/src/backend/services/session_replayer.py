@@ -82,6 +82,23 @@ class SessionReplayer:
             raise ConflictError(f"the episode of session {session_id} has ended")
         return self._view(episode, journey, revealed + 1)
 
+    def whole(self, row_id: int) -> SessionView:
+        """The session of a case with every step revealed.
+
+        Raises ``NotFoundError`` for a ``row_id`` CDSS-data holds no episode of.
+        """
+        episode = self._episode(row_id)
+        journey = self._journey(episode)
+        return self._view(episode, journey, len(journey))
+
+    def account(self, row_id: int) -> str | None:
+        """The explanation of a case, for the cdss-survey MCP; ``None`` when it has none.
+
+        Raises ``NotFoundError`` for a ``row_id`` CDSS-data holds no episode of.
+        """
+        account = self._episode(row_id)["account"]
+        return None if account is None else str(account)
+
     def step_count(self, row_id: int) -> int:
         """How many steps the doctor sees in the journey of a case.
 

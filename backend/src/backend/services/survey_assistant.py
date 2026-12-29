@@ -1,7 +1,7 @@
 """``SurveyAssistant`` — what the cdss-survey MCP's tools answer: the visits counted or listed, and the lists chosen.
 
 ``listing`` names visits by ``row_id``, with their chief complaint and
-values, and ``explanation`` gives the text of one; every other answer is numbers and ranges, and the names of the
+values, and ``show`` gives one in full; every other answer is numbers and ranges, and the names of the
 targets, sub-policies and doctors. Each doctor has a list. A choice is written by
 ``DoctorLists``, which keeps each ED visit with one doctor and the earlier
 list for one undo.
@@ -18,6 +18,7 @@ from backend.errors.not_found_error import NotFoundError
 from backend.models.case_kind import KindChoice
 from backend.models.visit_filter import VisitFilter
 from backend.services.doctor_lists import DoctorLists
+from backend.services.session_replayer import SessionReplayer
 from backend.services.visit_features import VisitFeatures
 from backend.services.visit_index import VisitIndex
 from backend.services.visit_picker import Order, VisitPicker
@@ -33,13 +34,16 @@ class SurveyAssistant:
     """Answers the cdss-survey tools from the visit index and the ratings store."""
 
     def __init__(self, data: CdssDataStore, ratings: RatingsStore, index: VisitIndex,
-                 lists: DoctorLists | None = None, picker: VisitPicker | None = None) -> None:
-        """Bind the CDSS-data store, the ratings store, the visit index, the doctors' lists and the picker."""
+                 lists: DoctorLists | None = None, picker: VisitPicker | None = None,
+                 replayer: SessionReplayer | None = None) -> None:
+        """Bind the CDSS-data store, the ratings store, the visit index, the doctors' lists, the picker and the
+        replayer that reads a journey."""
         self._data = data
         self._ratings = ratings
         self._index = index
         self._lists = lists or DoctorLists(data, ratings)
         self._picker = picker or VisitPicker()
+        self._replayer = replayer or SessionReplayer(data)
 
     def describe(self) -> dict[str, Any]:
         """The run, its visits by target and outcome, the ranges to filter by, the sub-policies, and the lists.
@@ -89,31 +93,29 @@ class SurveyAssistant:
         if offset < 0:
             raise ValueError("offset must be 0 or more")
         matching = self._offered(rule, doctor)
-        names = self._names()
-        holders = {row_id: names[holder] for holder, row_ids in self._lists.all().items() for row_id in row_ids}
+        holders = self._holders()
         rated = {rating.row_id for rating in self._ratings.ratings()}
         rows = [self._row(visit, holders.get(visit.row_id), visit.row_id in rated)
                 for visit in matching[offset:offset + limit]]
         return {"matching": len(matching), "offset": offset, "listed": len(rows), "visits": rows}
 
-    def explanation(self, row_id: int) -> dict[str, Any]:
-        """The explanation of one visit, with the visit's target, kind and control type.
+    def show(self, row_id: int) -> dict[str, Any]:
+        """One visit in full: its row as ``listing`` gives it, the presentation, every step, and the explanation.
 
-        Raises ``NotFoundError`` for an unknown visit and for one without an
-        explanation. Any: a JSON answer of mixed values.
+        ``explanation`` is ``None`` for a visit without one. Raises
+        ``NotFoundError`` for an unknown visit. Any: a JSON answer of mixed
+        values.
         """
         visit = next((visit for visit in self._index.visits() if visit.row_id == row_id), None)
-        episode = self._data.episode(row_id)
-        if visit is None or episode is None:
+        if visit is None:
             raise NotFoundError(f"no visit {row_id}")
-        if episode["account"] is None:
-            raise NotFoundError(f"visit {row_id} has no explanation")
+        journey = self._replayer.whole(row_id)
+        rated = any(rating.row_id == row_id for rating in self._ratings.ratings())
         return {
-            "visit": row_id,
-            "target": visit.target,
-            "kind": visit.kind,
-            "control_type": visit.control_type,
-            "explanation": str(episode["account"]),
+            **self._row(visit, self._holders().get(row_id), rated),
+            "presentation": [section.model_dump() for section in journey.visible],
+            "journey": [step.model_dump() for step in journey.steps],
+            "explanation": self._replayer.account(row_id),
         }
 
     def choose(self, doctor: int | str, how_many: int | None, kinds: dict[KindChoice, int] | None, rule: VisitFilter,
@@ -233,6 +235,11 @@ class SurveyAssistant:
     def _names(self) -> dict[int, str]:
         """The name of every doctor, by ``doctor_id``."""
         return {doctor.doctor_id: doctor.name for doctor in self._ratings.doctors()}
+
+    def _holders(self) -> dict[int, str]:
+        """The name of the doctor whose list holds each case that is in one, by ``row_id``."""
+        names = self._names()
+        return {row_id: names[holder] for holder, row_ids in self._lists.all().items() for row_id in row_ids}
 
     def _offered(self, rule: VisitFilter, doctor: int | str | None) -> list[VisitFeatures]:
         """The visits that meet ``rule``; with a doctor, those that can still be added to the doctor's list."""

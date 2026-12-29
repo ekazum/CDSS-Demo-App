@@ -3,7 +3,7 @@
 Served at ``/mcp`` over MCP's streamable HTTP, stateless and with JSON
 answers, so every request stands alone behind the proxy. ``McpGate`` checks
 the Claude token before a request reaches it. Each tool calls
-``SurveyAssistant``; ``list`` and ``explanation`` answer with single visits,
+``SurveyAssistant``; ``list`` and ``show`` answer with single visits,
 the others with numbers and ranges.
 """
 
@@ -35,7 +35,7 @@ INSTRUCTIONS = (
     "Counts, lists and chooses the visits of the CDSS demo's doctor survey. Each doctor has a list of visits, in an "
     "order of its own; a patient visit belongs to one doctor alone. Start with describe for the doctors, the targets, "
     "the kinds, the ranges and the sub-policies. count and list change nothing; list gives one row per visit, with "
-    "its number and chief complaint, and explanation gives the explanation of one visit. "
+    "its number and chief complaint, and show gives one visit in full. "
     "choose draws visits that match, and select takes the visit numbers you name, in your order: "
     "each makes them the list of the doctor you name, or adds them after it, and undo_choose puts that doctor's "
     "earlier list back. The administrator sees the lists on the admin page's Survey screen."
@@ -95,10 +95,10 @@ class SurveyMcp:
             return self._answer(lambda: assistant.listing(filters or VisitFilter(), limit, offset, doctor))
 
         @server.tool(annotations=READ_ONLY)
-        def explanation(visit: int) -> dict[str, Any]:
-            """The explanation the doctors read of one visit, by the visit's number as list shows it, with the
-            visit's target, kind and control_type. Changes nothing."""
-            return self._answer(lambda: assistant.explanation(visit))
+        def show(visit: int) -> dict[str, Any]:
+            """One visit in full, by its number as list shows it: the values list gives, the presentation, every
+            step of the journey with its tests and results, and the explanation. Changes nothing."""
+            return self._answer(lambda: assistant.show(visit))
 
         @server.tool(annotations=CHANGES_SURVEY)
         def choose(doctor: int | str, how_many: int | None = None, kinds: dict[KindChoice, int] | None = None,

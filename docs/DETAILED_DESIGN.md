@@ -298,7 +298,7 @@ token through. `SurveyMcp` holds eight tools, each a call of `SurveyAssistant`:
 | `describe`       | The run, its visits by target, kind and outcome, the ranges, the doctors     |
 | `count`          | How many visits match a `VisitFilter`, by outcome                            |
 | `list`           | The visits that match a `VisitFilter`, one row each, up to 200 at a time     |
-| `explanation`    | The explanation of one visit, by its number                                  |
+| `show`           | One visit in full, by its number: presentation, journey, explanation         |
 | `choose`         | Picks N matching visits, or N of each kind, for a doctor's list              |
 | `select`         | Puts the visits of given numbers in a doctor's list, in that order           |
 | `undo_choose`    | Puts back a doctor's list as it was before the last `choose` or `select`     |
@@ -311,7 +311,7 @@ when half positive and kinds shuffled, or "fewest_words"; no choice takes one ED
 name or number. A prediction counts as right when the final risk, read at 50%, agrees with the outcome. A visit's
 target is the `target` of its case row where the file has one, else the run's `target` in `meta`, by its short name:
 `y1`, `y2` or `y3`. In a run of several targets whose case rows name none, it is `unknown`. `list` and
-`explanation` alone answer with single visits: the `row_id`, the chief complaint and the values, or the explanation.
+`show` alone answer with single visits: the `row_id`, the chief complaint and the values, or the visit in full.
 Every other answer is numbers, ranges, and the names of targets, kinds, sub-policies and doctors.
 
 ### 6.9 HTTP API

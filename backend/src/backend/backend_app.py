@@ -87,7 +87,8 @@ class BackendApp:
         self._uploader = uploader or DataUploader(config, self._data, self._ratings)
         self._upload_api = UploadApi(self._uploader, self._authenticator)
         self._survey_mcp = survey_mcp or SurveyMcp(SurveyAssistant(
-            self._data, self._ratings, VisitIndex(self._data, self._replayer), lists))
+            self._data, self._ratings, VisitIndex(self._data, self._replayer), lists,
+            replayer=self._replayer))
 
     def create(self) -> FastAPI:
         """The application: API routes, error answers and the frontend."""
