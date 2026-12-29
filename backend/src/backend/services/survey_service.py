@@ -17,7 +17,6 @@ from backend.errors.not_found_error import NotFoundError
 from backend.models.case_view import CaseView
 from backend.models.rating_view import RatingView
 from backend.models.survey_view import SurveyView
-from backend.models.target_view import TargetView
 from backend.store.ratings_store import RatingsStore
 
 logger = logging.getLogger(__name__)
@@ -32,7 +31,7 @@ class SurveyService:
         self._ratings = ratings
 
     def survey(self, doctor_id: int) -> SurveyView:
-        """The doctor's name, the targets served, the progress and the next case.
+        """The doctor's name, the progress and the next case.
 
         Raises ``NotFoundError`` for a doctor the ratings store does not hold.
         """
@@ -42,7 +41,6 @@ class SurveyService:
         cases = self.cases(doctor_id)
         return SurveyView(
             doctor_name=name,
-            targets=[self._target()],
             rated=sum(case.rated for case in cases),
             total=len(cases),
             next_row_id=self._next_row_id(cases),
@@ -105,12 +103,6 @@ class SurveyService:
         logger.info("SurveyService: doctor %d rated case %d.", doctor_id, row_id)
         return RatingView(row_id=row_id, scores=dict(scores), review=review,
                           submitted_at=submitted_at)
-
-    def _target(self) -> TargetView:
-        """The target of the run CDSS-data was built from, by the name its journeys show."""
-        target = self._data.meta()["target"]
-        names = self._data.target_names()
-        return TargetView(id=target, name=names[0] if names else target)
 
     @staticmethod
     def _next_row_id(cases: list[CaseView]) -> int | None:

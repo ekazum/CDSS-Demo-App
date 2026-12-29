@@ -708,7 +708,7 @@ export interface components {
         };
         /**
          * SurveyView
-         * @description The doctor, the targets served, the progress and the next case.
+         * @description The doctor, the progress and the next case.
          *
          *     ``rated`` and ``total`` count the survey's cases. ``next_row_id`` is the
          *     first case, in the survey's order, that the doctor has not rated, or
@@ -717,24 +717,12 @@ export interface components {
         SurveyView: {
             /** Doctor Name */
             doctor_name: string;
-            /** Targets */
-            targets: components["schemas"]["TargetView"][];
             /** Rated */
             rated: number;
             /** Total */
             total: number;
             /** Next Row Id */
             next_row_id: number | null;
-        };
-        /**
-         * TargetView
-         * @description A target by its label column and its display name.
-         */
-        TargetView: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
         };
         /**
          * UploadView

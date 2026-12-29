@@ -214,7 +214,8 @@ Errors are raised as exceptions and answered as JSON `{"detail": ...}`:
 `SessionReplayer` answers the session contract of the CDSS inference service from a recorded episode. A session is a
 case and the number of its steps revealed, and its id carries both, `<row_id>-<revealed>`, so the server keeps no
 session. A view holds the presentation, the revealed steps, the risk after the last of them, and the cost and time
-spent; the explanation opens only once every step is revealed.
+spent; the explanation opens only once every step is revealed. The risk carries the
+name of the case's own target, from `TargetNames`; a case without a target keeps the name in its journey.
 
 **A step as the doctor sees it.** CDSS's hierarchical agent records each test as an `acquire` step of its own. The
 tests one action ordered follow each other with the same `step`. The doctor sees them as one step, headed by its

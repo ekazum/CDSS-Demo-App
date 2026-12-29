@@ -30,6 +30,7 @@ from backend.models.rated_case_view import RatedCaseView
 from backend.models.rating_body import QUESTIONS
 from backend.models.run_view import RunView
 from backend.services.session_replayer import SessionReplayer
+from backend.services.target_names import TargetNames
 from backend.store.ratings_store import RatingsStore
 
 logger = logging.getLogger(__name__)
@@ -119,11 +120,10 @@ class AdminService:
         positions = self._positions(cases)
         rated_by = Counter(rating.row_id for rating in self._ratings.ratings())
         meta = self._data.meta()
-        names = self._data.target_names()
         run = RunView(
             run_label=meta["run_label"],
             cdss_commit=meta["cdss_commit"],
-            target_name=names[0] if names else meta["target"],
+            target_name=TargetNames.of_run([case.get("target") for case in cases], self._data.target_names()),
             explainer_model=meta["explainer_model"],
             judge_model=meta["judge_model"],
             visits=len(cases),

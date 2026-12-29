@@ -146,7 +146,6 @@ const texts = {
 	'admin.access.claudeIntro': "Lets Claude count the visits and choose the survey through the cdss-survey MCP, and does nothing else. Claude gets numbers only, never a visit's text.",
 	'admin.access.claudeNote': 'Give it to Claude once: claude mcp add --transport http cdss-survey {{mcp}} --header "Authorization: Bearer <token>". Only its hash is stored, so a lost token is replaced with New Claude token.',
 
-	'home.target': 'Prediction target',
 	'home.progress': 'Your progress',
 	'home.rated': '{{rated}} of {{total}} rated',
 	'home.start': 'Start',

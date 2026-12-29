@@ -50,13 +50,6 @@ function HomeScreen() {
 	const share = survey.total === 0 ? 0 : Math.round(survey.rated * 100 / survey.total);
 	return (
 		<div className={column}>
-			<div className="flex flex-col gap-1.5">
-				<label htmlFor="target" className="text-[13px] font-medium text-soft">{t('home.target')}</label>
-				<select id="target" defaultValue={survey.targets[0]?.id} className="h-11 rounded-lg border border-muted bg-white px-2.5 text-[15px] text-ink focus:outline-2 focus:outline-primary">
-					{survey.targets.map(target => <option key={target.id} value={target.id}>{target.name}</option>)}
-				</select>
-			</div>
-
 			<section className={card}>
 				<div className="flex items-baseline justify-between gap-3">
 					<h2 className="m-0 text-base font-semibold">{t('home.progress')}</h2>

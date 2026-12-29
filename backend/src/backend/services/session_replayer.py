@@ -23,6 +23,7 @@ from backend.errors.conflict_error import ConflictError
 from backend.errors.not_found_error import NotFoundError
 from backend.models.session_view import SessionView
 from backend.services.journey_summary import JourneySummary
+from backend.services.target_names import TargetNames
 
 logger = logging.getLogger(__name__)
 
@@ -128,8 +129,7 @@ class SessionReplayer:
             raise NotFoundError(f"no explanation of case {episode['row_id']}")
         return str(account)
 
-    @staticmethod
-    def _view(episode: dict[str, Any], journey: list[dict[str, Any]], revealed: int) -> SessionView:
+    def _view(self, episode: dict[str, Any], journey: list[dict[str, Any]], revealed: int) -> SessionView:
         """The view of an episode with ``revealed`` of its steps.
 
         Any: the episode row holds CDSS's decoded JSON snapshot.
@@ -148,8 +148,12 @@ class SessionReplayer:
             "duration_spent": sum(step["duration"] for step in steps),
             "alive": not ended,
             "termination_cause": snapshot["termination_cause"] if ended else None,
-            "target_names": snapshot["target_names"],
+            "target_names": TargetNames.of_case(self._target(int(episode["row_id"])), snapshot["target_names"]),
         })
+
+    def _target(self, row_id: int) -> str | None:
+        """The label column of the case's target; ``None`` when CDSS-data names none."""
+        return next((case.get("target") for case in self._data.cases() if int(case["row_id"]) == row_id), None)
 
     def _journey(self, episode: dict[str, Any]) -> list[dict[str, Any]]:
         """The doctor's steps of an episode, numbered from 1: its recorded steps, those of one visit step joined.
