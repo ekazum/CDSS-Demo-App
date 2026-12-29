@@ -11,19 +11,19 @@ import { RatingFilter } from './rating-filter';
 import { ScoreFormat } from './score-format';
 
 // one visit: what it is, the judge's row, and a row per doctor
-function VisitRatings({ item, rated, doctors }: { item: RatedCaseView; rated: number; doctors: number }) {
+function VisitRatings({ item, rated }: { item: RatedCaseView; rated: boolean }) {
 	const t = DemoTexts.get;
 	return (
 		<section className={panel}>
 			<div className="flex flex-wrap items-center justify-between gap-2.5">
 				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-					<h2 className={panelTitle}>{item.position === null ? t('admin.ratings.outside') : DemoTexts.fill('admin.ratings.visit', { position: item.position })}</h2>
+					<h2 className={panelTitle}>{item.position === null ? t('admin.ratings.outside') : DemoTexts.fill('admin.ratings.visit', { position: item.position, name: item.doctor_name ?? '' })}</h2>
 					<div className="text-[15px]">{item.age} {item.gender}{item.chief_complaint ? ` · ${item.chief_complaint}` : ''}</div>
 					<div className="text-[13px] text-soft">
 						{item.row_id} · {t(item.label === 1 ? 'admin.survey.outcome.positive' : 'admin.survey.outcome.negative')}
 					</div>
 				</div>
-				<div className={chip}>{DemoTexts.fill('admin.ratings.ratedBy', { count: rated, total: doctors })}</div>
+				<div className={chip}>{t(rated ? 'admin.survey.rated.yes' : 'admin.survey.rated.no')}</div>
 			</div>
 			<div className="overflow-x-auto">
 				<table className="w-full min-w-225 table-fixed border-collapse text-[15px]">
@@ -69,8 +69,8 @@ function RatingsScreen() {
 	const [doctorId, setDoctorId] = useState<number | null>(null);
 	const [all, setAll] = useState(false);
 	const t = DemoTexts.get;
-	// (the count of a visit's raters is of every doctor, whichever one the filter shows)
-	const raters = new Map(view.cases.map(item => [item.row_id, item.ratings.length]));
+	// (a visit is rated whichever doctor the filter shows)
+	const rated = new Set(view.cases.filter(item => item.ratings.length > 0).map(item => item.row_id));
 	const visits = RatingFilter.shown(view, doctorId, all);
 	return (
 		<>
@@ -100,7 +100,7 @@ function RatingsScreen() {
 				<div className={`${note} max-w-130`}>{DemoTexts.fill('admin.ratings.note', { model: view.judge_model })}</div>
 			</div>
 			{visits.length === 0 && <div className={`${panel} text-[15px] text-soft`}>{t('admin.ratings.none')}</div>}
-			{visits.map(item => <VisitRatings key={item.row_id} item={item} rated={raters.get(item.row_id) ?? 0} doctors={view.doctors} />)}
+			{visits.map(item => <VisitRatings key={item.row_id} item={item} rated={rated.has(item.row_id)} />)}
 		</>
 	);
 }

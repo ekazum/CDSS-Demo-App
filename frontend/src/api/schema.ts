@@ -205,14 +205,30 @@ export interface paths {
         };
         /**
          * Survey
-         * @description The run on the server and every case with its place in the survey.
+         * @description The run on the server and every case with its place in the doctor's list.
          */
         get: operations["survey_api_admin_survey_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/survey/{doctor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         /**
          * Set Survey
-         * @description Make these cases the survey, in this order.
+         * @description Make these cases the doctor's list, in this order.
          */
-        put: operations["set_survey_api_admin_survey_put"];
+        put: operations["set_survey_api_admin_survey__doctor_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -375,11 +391,14 @@ export interface components {
         };
         /**
          * AdminCaseView
-         * @description A case: what the admin chooses by, its place in the survey and its ratings.
+         * @description A case: what the admin chooses by, its place in the picked doctor's list and its ratings.
          *
          *     ``target`` is the short name of the case's target, such as "y1", or
-         *     "unknown". ``position`` is ``None`` outside the survey. ``rated_by`` counts the
-         *     doctors who rated the case. ``label`` is the outcome, which only the
+         *     "unknown", and ``kind`` what the case is: "agent", "real" or "control".
+         *     Cases with the same ``visit`` are one ED visit. ``position`` is ``None``
+         *     outside the picked doctor's list, and ``offered`` tells whether that list
+         *     may hold the case. ``doctor_name`` is the doctor whose list holds it.
+         *     ``rated_by`` counts the doctors who rated the case. ``label`` is the outcome, which only the
          *     admin routes carry. ``words`` counts the words of the presentation the
          *     doctor reads before the journey.
          */
@@ -388,6 +407,10 @@ export interface components {
             row_id: number;
             /** Target */
             target: string;
+            /** Kind */
+            kind: string;
+            /** Visit */
+            visit: number;
             /** Age */
             age: number;
             /** Gender */
@@ -404,6 +427,10 @@ export interface components {
             label: number;
             /** Position */
             position: number | null;
+            /** Offered */
+            offered: boolean;
+            /** Doctor Name */
+            doctor_name: string | null;
             /** Rated By */
             rated_by: number;
         };
@@ -421,12 +448,16 @@ export interface components {
         };
         /**
          * AdminSurveyView
-         * @description The run on the server, the number of doctors, and every case of CDSS-data.
+         * @description The run on the server, the doctors, and every case of CDSS-data as the picked doctor's list sees it.
+         *
+         *     ``doctor_id`` is the picked doctor, ``None`` while there is no doctor.
          */
         AdminSurveyView: {
             run: components["schemas"]["RunView"];
             /** Doctors */
-            doctors: number;
+            doctors: components["schemas"]["SurveyDoctorView"][];
+            /** Doctor Id */
+            doctor_id: number | null;
             /** Cases */
             cases: components["schemas"]["AdminCaseView"][];
         };
@@ -490,7 +521,8 @@ export interface components {
          * DoctorView
          * @description A doctor: the progress through the survey and the state of the personal link.
          *
-         *     ``rated`` counts the survey's cases the doctor has rated. ``last_rating_at``
+         *     ``total`` counts the cases of the doctor's list and ``rated`` those of them
+         *     the doctor has rated. ``last_rating_at``
          *     is ``None`` before the first rating.
          */
         DoctorView: {
@@ -500,6 +532,8 @@ export interface components {
             name: string;
             /** Rated */
             rated: number;
+            /** Total */
+            total: number;
             /** Last Rating At */
             last_rating_at: string | null;
             /** Link Valid */
@@ -507,7 +541,7 @@ export interface components {
         };
         /**
          * DoctorsView
-         * @description The doctors, and the number of cases in the survey.
+         * @description The doctors, and the number of cases in all their lists.
          */
         DoctorsView: {
             /** Total */
@@ -540,12 +574,15 @@ export interface components {
          * RatedCaseView
          * @description A case, the judge's score on each axis, and each doctor's rating.
          *
-         *     ``position`` is ``None`` outside the survey. ``judge`` holds one score per
+         *     ``doctor_name`` is the doctor whose list holds the case and ``position``
+         *     its place there; both are ``None`` outside every list. ``judge`` holds one score per
          *     axis the judge scored, and is empty for a case the judge did not score.
          */
         RatedCaseView: {
             /** Row Id */
             row_id: number;
+            /** Doctor Name */
+            doctor_name: string | null;
             /** Position */
             position: number | null;
             /** Age */
@@ -700,11 +737,23 @@ export interface components {
         };
         /**
          * SurveyBody
-         * @description The cases of the survey, in the order every doctor follows.
+         * @description The cases of the doctor's list, in the doctor's order.
          */
         SurveyBody: {
             /** Row Ids */
             row_ids: number[];
+        };
+        /**
+         * SurveyDoctorView
+         * @description A doctor and the number of visits in the doctor's list.
+         */
+        SurveyDoctorView: {
+            /** Doctor Id */
+            doctor_id: number;
+            /** Name */
+            name: string;
+            /** Visits */
+            visits: number;
         };
         /**
          * SurveyView
@@ -1168,7 +1217,9 @@ export interface operations {
     };
     survey_api_admin_survey_get: {
         parameters: {
-            query?: never;
+            query?: {
+                doctor_id?: number | null;
+            };
             header?: {
                 authorization?: string | null;
             };
@@ -1197,13 +1248,15 @@ export interface operations {
             };
         };
     };
-    set_survey_api_admin_survey_put: {
+    set_survey_api_admin_survey__doctor_id__put: {
         parameters: {
             query?: never;
             header?: {
                 authorization?: string | null;
             };
-            path?: never;
+            path: {
+                doctor_id: number;
+            };
             cookie?: never;
         };
         requestBody: {

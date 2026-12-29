@@ -1,7 +1,7 @@
 """``AdminService`` — the admin functions: doctors and links, the survey, the export, the access tokens.
 
 The admin adds doctors and hands each a personal link, replaces or ends a
-link, chooses the survey's cases among the cases of CDSS-data, downloads
+link, chooses each doctor's cases among the cases of CDSS-data, downloads
 the ratings, and makes the upload token. A link token and an access token
 are made here, returned once, and stored as their SHA-256 hash alone.
 """
@@ -22,6 +22,7 @@ from backend.models.access_view import AccessView
 from backend.models.admin_case_view import AdminCaseView
 from backend.models.admin_ratings_view import AdminRatingsView
 from backend.models.admin_survey_view import AdminSurveyView
+from backend.models.case_kind import case_kind
 from backend.models.doctor_link_view import DoctorLinkView
 from backend.models.doctor_rating_view import DoctorRatingView
 from backend.models.doctor_view import DoctorView
@@ -29,8 +30,11 @@ from backend.models.doctors_view import DoctorsView
 from backend.models.rated_case_view import RatedCaseView
 from backend.models.rating_body import QUESTIONS
 from backend.models.run_view import RunView
+from backend.models.survey_doctor_view import SurveyDoctorView
+from backend.services.doctor_lists import DoctorLists
 from backend.services.session_replayer import SessionReplayer
 from backend.services.target_names import TargetNames
+from backend.services.visit_numbers import VisitNumbers
 from backend.store.ratings_store import RatingsStore
 
 logger = logging.getLogger(__name__)
@@ -52,15 +56,16 @@ class AdminService:
     """Answers the admin's doctors, survey and ratings screens and the ratings export."""
 
     def __init__(self, data: CdssDataStore, ratings: RatingsStore,
-                 replayer: SessionReplayer | None = None) -> None:
-        """Bind the CDSS-data store, the ratings store, and the replayer that counts a journey's steps."""
+                 replayer: SessionReplayer | None = None, lists: DoctorLists | None = None) -> None:
+        """Bind the CDSS-data store, the ratings store, the replayer that counts a journey's steps, and the lists."""
         self._data = data
         self._ratings = ratings
         self._replayer = replayer or SessionReplayer(data)
+        self._lists = lists or DoctorLists(data, ratings)
 
     def doctors(self) -> DoctorsView:
-        """Every doctor with the progress and the link state, and the survey's size."""
-        positions = self._positions(self._data.cases())
+        """Every doctor with the progress and the link state, and the size of all the lists."""
+        lists = self._lists.all()
         ratings = self._ratings.ratings()
         views = []
         for doctor in self._ratings.doctors():
@@ -68,11 +73,12 @@ class AdminService:
             views.append(DoctorView(
                 doctor_id=doctor.doctor_id,
                 name=doctor.name,
-                rated=sum(rating.row_id in positions for rating in own),
+                rated=sum(rating.row_id in lists[doctor.doctor_id] for rating in own),
+                total=len(lists[doctor.doctor_id]),
                 last_rating_at=max((rating.submitted_at for rating in own), default=None),
                 link_valid=doctor.revoked_at is None,
             ))
-        return DoctorsView(total=len(positions), doctors=views)
+        return DoctorsView(total=sum(len(row_ids) for row_ids in lists.values()), doctors=views)
 
     def add_doctor(self, name: str) -> DoctorLinkView:
         """Add a doctor with a new personal link; return the link's token, this once."""
@@ -114,10 +120,22 @@ class AdminService:
         created_at = self._ratings.set_access(kind, LinkToken.hashed(token))
         return AccessTokenView(kind=kind, token=token, created_at=created_at)
 
-    def survey(self) -> AdminSurveyView:
-        """The run on the server and every case with its place in the survey."""
+    def survey(self, doctor_id: int | None = None) -> AdminSurveyView:
+        """The run on the server and every case with its place in the picked doctor's list.
+
+        Without a ``doctor_id`` the first doctor is picked. Raises
+        ``NotFoundError`` for an unknown one.
+        """
         cases = self._data.cases()
-        positions = self._positions(cases)
+        visits = VisitNumbers(cases)
+        lists = self._lists.all()
+        if doctor_id is not None and doctor_id not in lists:
+            raise NotFoundError(f"no doctor {doctor_id}")
+        picked = next(iter(lists), None) if doctor_id is None else doctor_id
+        free = set() if picked is None else self._lists.free(picked)
+        positions = {} if picked is None else self._numbered(lists[picked])
+        names = self._names()
+        holders = {row_id: names[doctor] for doctor, row_ids in lists.items() for row_id in row_ids}
         rated_by = Counter(rating.row_id for rating in self._ratings.ratings())
         meta = self._data.meta()
         run = RunView(
@@ -131,11 +149,15 @@ class AdminService:
         )
         return AdminSurveyView(
             run=run,
-            doctors=len(self._ratings.doctors()),
+            doctors=[SurveyDoctorView(doctor_id=doctor, name=names[doctor], visits=len(row_ids))
+                     for doctor, row_ids in lists.items()],
+            doctor_id=picked,
             cases=[
                 AdminCaseView(
                     row_id=case["row_id"],
                     target=self._short_target(case.get("target")),
+                    kind=case_kind(case),
+                    visit=visits.of(int(case["row_id"])),
                     age=case["age"],
                     gender=case["gender"],
                     chief_complaint=self._chief_complaint(int(case["row_id"])),
@@ -144,33 +166,32 @@ class AdminService:
                     words=self._words(int(case["row_id"])),
                     label=case["label"],
                     position=positions.get(int(case["row_id"])),
+                    offered=int(case["row_id"]) in free,
+                    doctor_name=holders.get(int(case["row_id"])),
                     rated_by=rated_by[int(case["row_id"])],
                 )
                 for case in cases
             ],
         )
 
-    def set_survey(self, row_ids: list[int]) -> AdminSurveyView:
-        """Make these cases the survey, in this order; return the screen's new state.
+    def set_survey(self, doctor_id: int, row_ids: list[int]) -> AdminSurveyView:
+        """Make these cases the doctor's list, in this order; return the screen's new state.
 
-        Raises ``NotFoundError`` for a ``row_id`` CDSS-data does not hold.
+        Raises ``NotFoundError`` for an unknown doctor or case, and
+        ``ConflictError`` for a visit another doctor has.
         """
-        recorded = {int(case["row_id"]) for case in self._data.cases()}
-        unknown = [row_id for row_id in row_ids if row_id not in recorded]
-        if unknown:
-            raise NotFoundError(f"no cases {unknown}")
-        self._ratings.set_survey(row_ids)
-        return self.survey()
+        self._lists.save(doctor_id, row_ids)
+        return self.survey(doctor_id)
 
     def ratings(self) -> AdminRatingsView:
         """Every rated or listed case with the judge's scores and each doctor's rating.
 
-        The survey's cases come first in their order, then the rated cases
-        outside the survey in ``row_id`` order.
+        The doctors' lists come first, each in its order, then the rated
+        cases outside every list in ``row_id`` order.
         """
         cases = {int(case["row_id"]): case for case in self._data.cases()}
-        positions = self._positions(list(cases.values()))
-        names = {doctor.doctor_id: doctor.name for doctor in self._ratings.doctors()}
+        places = self._places()
+        names = self._names()
         by_case: dict[int, list[DoctorRatingView]] = {}
         for rating in self._ratings.ratings():
             by_case.setdefault(rating.row_id, []).append(DoctorRatingView(
@@ -182,14 +203,15 @@ class AdminService:
             ))
         judge = self._data.judge_scores()
         outside = sorted(row_id for row_id in by_case
-                         if row_id in cases and row_id not in positions)
+                         if row_id in cases and row_id not in places)
         return AdminRatingsView(
             judge_model=self._data.meta()["judge_model"],
             doctors=len(names),
             cases=[
                 RatedCaseView(
                     row_id=row_id,
-                    position=positions.get(row_id),
+                    doctor_name=names[places[row_id][0]] if row_id in places else None,
+                    position=places[row_id][1] if row_id in places else None,
                     age=cases[row_id]["age"],
                     gender=cases[row_id]["gender"],
                     chief_complaint=self._chief_complaint(row_id),
@@ -197,38 +219,43 @@ class AdminService:
                     judge=judge.get(row_id, {}),
                     ratings=by_case.get(row_id, []),
                 )
-                for row_id in [*positions, *outside]
+                for row_id in [*places, *outside]
             ],
         )
 
     def ratings_csv(self) -> str:
         """The ratings as CSV text, one row per rating, with a column per question."""
-        positions = self._positions(self._data.cases())
-        names = {doctor.doctor_id: doctor.name for doctor in self._ratings.doctors()}
+        places = self._places()
+        names = self._names()
         text = io.StringIO(newline="")
         writer = csv.writer(text)
         writer.writerow([*CSV_LEADING_COLUMNS, *QUESTIONS, *CSV_TRAILING_COLUMNS])
         for rating in self._ratings.ratings():
+            holder, position = places.get(rating.row_id, (None, ""))
             writer.writerow([
                 rating.doctor_id,
                 self._as_text(names.get(rating.doctor_id, "")),
                 rating.row_id,
-                positions.get(rating.row_id, ""),
+                position if holder == rating.doctor_id else "",
                 *(rating.scores.get(question, "") for question in QUESTIONS),
                 self._as_text(rating.review or ""),
                 rating.submitted_at,
             ])
         return BYTE_ORDER_MARK + text.getvalue()
 
-    def _positions(self, cases: list[dict[str, Any]]) -> dict[int, int]:
-        """The place of each of the survey's cases, as the doctors see them.
+    def _names(self) -> dict[int, str]:
+        """The name of every doctor, by ``doctor_id``."""
+        return {doctor.doctor_id: doctor.name for doctor in self._ratings.doctors()}
 
-        The listed cases that CDSS-data holds, numbered from 1 in ``position``
-        order. Any: a case row holds mixed column values.
-        """
-        recorded = {int(case["row_id"]) for case in cases}
-        listed = [row_id for row_id in self._ratings.survey() if row_id in recorded]
-        return {row_id: position for position, row_id in enumerate(listed, start=1)}
+    def _places(self) -> dict[int, tuple[int, int]]:
+        """The doctor whose list holds each listed case, and the case's place in it."""
+        return {row_id: (doctor_id, position) for doctor_id, row_ids in self._lists.all().items()
+                for row_id, position in self._numbered(row_ids).items()}
+
+    @staticmethod
+    def _numbered(row_ids: list[int]) -> dict[int, int]:
+        """The place of each case of a list, from 1."""
+        return {row_id: position for position, row_id in enumerate(row_ids, start=1)}
 
     @staticmethod
     def _short_target(target: str | None) -> str:

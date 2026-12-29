@@ -4,11 +4,14 @@ from pydantic import BaseModel, ConfigDict
 
 
 class AdminCaseView(BaseModel):
-    """A case: what the admin chooses by, its place in the survey and its ratings.
+    """A case: what the admin chooses by, its place in the picked doctor's list and its ratings.
 
     ``target`` is the short name of the case's target, such as "y1", or
-    "unknown". ``position`` is ``None`` outside the survey. ``rated_by`` counts the
-    doctors who rated the case. ``label`` is the outcome, which only the
+    "unknown", and ``kind`` what the case is: "agent", "real" or "control".
+    Cases with the same ``visit`` are one ED visit. ``position`` is ``None``
+    outside the picked doctor's list, and ``offered`` tells whether that list
+    may hold the case. ``doctor_name`` is the doctor whose list holds it.
+    ``rated_by`` counts the doctors who rated the case. ``label`` is the outcome, which only the
     admin routes carry. ``words`` counts the words of the presentation the
     doctor reads before the journey.
     """
@@ -17,6 +20,8 @@ class AdminCaseView(BaseModel):
 
     row_id: int
     target: str
+    kind: str
+    visit: int
     age: int
     gender: str
     chief_complaint: str | None
@@ -25,4 +30,6 @@ class AdminCaseView(BaseModel):
     words: int
     label: int
     position: int | None
+    offered: bool
+    doctor_name: str | None
     rated_by: int

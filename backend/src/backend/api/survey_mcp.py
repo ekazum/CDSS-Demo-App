@@ -1,4 +1,4 @@
-"""``SurveyMcp`` — the cdss-survey MCP server: Claude asks about the visits and chooses the survey.
+"""``SurveyMcp`` — the cdss-survey MCP server: Claude asks about the visits and chooses each doctor's list.
 
 Served at ``/mcp`` over MCP's streamable HTTP, stateless and with JSON
 answers, so every request stands alone behind the proxy. ``McpGate`` checks
@@ -17,6 +17,9 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from starlette.types import ASGIApp
 
+from backend.errors.conflict_error import ConflictError
+from backend.errors.not_found_error import NotFoundError
+from backend.models.case_kind import CaseKind
 from backend.models.visit_filter import VisitFilter
 from backend.services.survey_assistant import MAX_LISTED, SurveyAssistant
 from backend.services.visit_picker import Order
@@ -29,11 +32,12 @@ MCP_PATH = "/mcp"
 SERVER_NAME = "cdss-survey"
 # What Claude reads about the server when it connects.
 INSTRUCTIONS = (
-    "Counts, lists and chooses the visits of the CDSS demo's doctor survey. Start with describe for the targets, the "
-    "ranges and the sub-policies. count and list change nothing; list gives one row per visit, with its number and "
-    "chief complaint. choose draws visits that match, and select takes the visit numbers you name, in your order: "
-    "each makes them the survey every doctor rates, or adds them after it, and undo_choose puts the earlier survey "
-    "back. The administrator sees the chosen visits on the admin page's Survey screen."
+    "Counts, lists and chooses the visits of the CDSS demo's doctor survey. Each doctor has a list of visits, in an "
+    "order of its own; a patient visit belongs to one doctor alone. Start with describe for the doctors, the targets, "
+    "the kinds, the ranges and the sub-policies. count and list change nothing; list gives one row per visit, with "
+    "its number and chief complaint. choose draws visits that match, and select takes the visit numbers you name, in "
+    "your order: each makes them the list of the doctor you name, or adds them after it, and undo_choose puts that "
+    "doctor's earlier list back. The administrator sees the lists on the admin page's Survey screen."
 )
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False)
 CHANGES_SURVEY = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
@@ -60,74 +64,81 @@ class SurveyMcp:
         return self._server.session_manager.run()
 
     def _build(self) -> MCPServer:
-        """The server with its seven tools."""
+        """The server with its seven tools. A doctor is given by name or by number."""
         server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS)
         assistant = self._assistant
 
         @server.tool(annotations=READ_ONLY)
         def describe() -> dict[str, Any]:
-            """The run, its visits by target and outcome, the range of each feature, the sub-policies with how many
-            visits use each, how many predictions are right at 50%, and the survey now."""
+            """The run, its visits by target, outcome and kind, the range of each feature, the sub-policies with
+            how many visits use each, how many predictions are right at 50%, and the doctors with their lists."""
             return assistant.describe()
 
         @server.tool(annotations=READ_ONLY)
-        def count(filters: VisitFilter | None = None) -> dict[str, int]:
-            """How many visits match the filters, positive and negative. Changes nothing."""
-            return self._answer(lambda: assistant.count(filters or VisitFilter()))
+        def count(filters: VisitFilter | None = None, doctor: int | str | None = None) -> dict[str, int]:
+            """How many visits match the filters, positive and negative; with a doctor, only visits that can still
+            be added to that doctor's list. Changes nothing."""
+            return self._answer(lambda: assistant.count(filters or VisitFilter(), doctor))
 
         # Named here, since a function called list would hide the built-in type.
         @server.tool(name="list", annotations=READ_ONLY)
         def list_visits(filters: VisitFilter | None = None, limit: int = MAX_LISTED,
-                        offset: int = 0) -> dict[str, Any]:
-            """The visits that match the filters, one row each: visit number, target, label (1 is positive), age,
-            sex, chief complaint, steps, tests, words, final risk, in survey, rated. Changes nothing.
+                        offset: int = 0, doctor: int | str | None = None) -> dict[str, Any]:
+            """The visits that match the filters, one row each: visit number, target, kind, label (1 is positive),
+            age, sex, chief complaint, steps, tests, words, final risk, in survey, the doctor who has it, rated.
+            With a doctor, only visits that can still be added to that doctor's list. Changes nothing.
 
             matching counts every match; when it is more than the rows listed, ask again with a higher offset.
             """
-            return self._answer(lambda: assistant.listing(filters or VisitFilter(), limit, offset))
+            return self._answer(lambda: assistant.listing(filters or VisitFilter(), limit, offset, doctor))
 
         @server.tool(annotations=CHANGES_SURVEY)
-        def choose(how_many: int, filters: VisitFilter | None = None, half_positive: bool = False,
+        def choose(doctor: int | str, how_many: int | None = None, kinds: dict[CaseKind, int] | None = None,
+                   filters: VisitFilter | None = None, half_positive: bool = False,
                    order: Order = "mixed", add: bool = False, seed: int = 0) -> dict[str, Any]:
-            """Choose how_many visits that match the filters and make them the survey every doctor rates.
+            """Choose visits that match the filters and make them the list of the doctor, given by name or number.
 
-            half_positive takes half positive and half negative. order "mixed" draws at random and, with
-            half_positive, alternates the outcomes; "fewest_words" takes the shortest presentations first.
-            add puts them after the visits already in the survey instead of replacing it. Another seed draws
-            another mixed choice. When too few visits match, nothing changes and the answer says how many do.
+            Give how_many visits, or kinds, the number of each kind, such as {"agent": 7, "real": 2, "control": 1}.
+            Visits another doctor has are never taken, nor one patient visit twice. half_positive, with how_many,
+            takes half positive and half negative. order "mixed" draws at random and mixes the kinds or the
+            outcomes; "fewest_words" takes the shortest presentations first. add puts them after the visits
+            already in the doctor's list instead of replacing it. Another seed draws another mixed choice. When
+            too few visits match, nothing changes and the answer says how many do.
             """
-            return self._answer(lambda: assistant.choose(how_many, filters or VisitFilter(), half_positive,
-                                                         order, add, seed))
+            return self._answer(lambda: assistant.choose(doctor, how_many, kinds, filters or VisitFilter(),
+                                                         half_positive, order, add, seed))
 
         @server.tool(annotations=CHANGES_SURVEY)
-        def select(visits: list[int], add: bool = False) -> dict[str, Any]:
-            """Make the visits of these numbers, as list shows them, the survey every doctor rates, in this order.
+        def select(doctor: int | str, visits: list[int], add: bool = False) -> dict[str, Any]:
+            """Make the visits of these numbers, as list shows them, the list of the doctor, in this order.
 
-            add puts them after the visits already in the survey instead of replacing it. A number that is
-            unknown, given twice, or already in the survey when adding changes nothing and is named.
+            add puts them after the visits already in the doctor's list instead of replacing it. A number that is
+            unknown, given twice, already in the list when adding, or of a visit another doctor has changes
+            nothing and is named.
             """
-            return self._answer(lambda: assistant.select(visits, add))
+            return self._answer(lambda: assistant.select(doctor, visits, add))
 
         @server.tool(annotations=CHANGES_SURVEY)
-        def undo_choose() -> dict[str, Any]:
-            """Put back the survey as it was before the last choose or select, once."""
-            return self._answer(assistant.undo)
+        def undo_choose(doctor: int | str) -> dict[str, Any]:
+            """Put back the doctor's list as it was before the last choose or select for that doctor, once."""
+            return self._answer(lambda: assistant.undo(doctor))
 
         @server.tool(annotations=READ_ONLY)
-        def survey_summary() -> dict[str, Any]:
-            """The survey now: its visits by target and outcome, words, steps, how many are rated, and the doctors."""
-            return assistant.survey_summary()
+        def survey_summary(doctor: int | str | None = None) -> dict[str, Any]:
+            """The lists now: visits by target, kind and outcome, words, steps and how many are rated; of one
+            doctor, or of all together with a line for each doctor."""
+            return self._answer(lambda: assistant.survey_summary(doctor))
 
         return server
 
     @staticmethod
     def _answer(call: Any) -> Any:
-        """The call's answer; a ``ValueError`` becomes the ``ToolError`` whose words reach Claude.
+        """The call's answer; a refusal becomes the ``ToolError`` whose words reach Claude.
 
         Any: the call is one of the assistant's methods, whose answers differ.
         """
         try:
             return call()
-        except ValueError as error:
+        except (ValueError, ConflictError, NotFoundError) as error:
             logger.info("SurveyMcp: %s", error)
             raise ToolError(str(error)) from None

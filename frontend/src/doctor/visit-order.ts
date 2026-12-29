@@ -1,4 +1,4 @@
-/* The survey's visits in the order every doctor follows: which visit a case is, its neighbours, and which are open. */
+/* The survey's visits in the doctor's own order: which visit a case is, its neighbours, and which are open. */
 import type { CaseView, SurveyView } from './demo-api';
 
 // what the frame's loader reads for every screen: the doctor's survey state and the survey's visits in order

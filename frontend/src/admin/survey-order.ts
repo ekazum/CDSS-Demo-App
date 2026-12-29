@@ -1,8 +1,8 @@
-/* The survey as the admin edits it before saving: the visits in it, in their order. */
+/* A doctor's list as the admin edits it before saving: the visits in it, in their order. */
 import type { AdminCaseView } from './admin-api';
 
 export class SurveyOrder {
-	// the visits of the stored survey, in its order
+	// the visits of the doctor's stored list, in its order
 	static listed(cases: AdminCaseView[]): number[] {
 		return cases
 			.filter(item => item.position !== null)
@@ -34,6 +34,11 @@ export class SurveyOrder {
 	// the visits of the list whose outcome is positive
 	static positive(cases: AdminCaseView[], rowIds: number[]): number {
 		return cases.filter(item => item.label === 1 && rowIds.includes(item.row_id)).length;
+	}
+
+	// whether the list holds another case of the same patient visit, under another target
+	static clashes(cases: AdminCaseView[], rowIds: number[], item: AdminCaseView): boolean {
+		return cases.some(other => other.visit === item.visit && other.row_id !== item.row_id && rowIds.includes(other.row_id));
 	}
 
 	// whether two lists hold the same visits in the same order

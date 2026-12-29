@@ -2,8 +2,9 @@
 
 A choice is reproducible: "mixed" draws with ``random.Random(seed)`` from
 the visits in ``row_id`` order, and with half positive it alternates the two
-outcomes from a drawn start, so a visit's place in the survey says nothing
-about its outcome. "fewest_words" takes the shortest presentations, in that
+outcomes from a drawn start, and with a number of each kind it shuffles them,
+so a visit's place in the list says nothing about its outcome or its kind. No
+choice takes one ED visit twice. "fewest_words" takes the shortest presentations, in that
 order.
 """
 
@@ -35,7 +36,7 @@ class VisitPicker:
 
         ``text_ids`` are the visits the word search found, ``None`` when the
         rule names no words; ``rated`` counts the ratings of each visit, and
-        ``survey`` lists the survey's visits.
+        ``survey`` lists the visits of every doctor's list.
         """
         listed = set(survey)
         return [visit for visit in sorted(visits, key=lambda item: item.row_id)
@@ -47,36 +48,81 @@ class VisitPicker:
     @staticmethod
     def pick(candidates: list[VisitFeatures], how_many: int, half_positive: bool, order: Order,
              seed: int) -> list[VisitFeatures]:
-        """Choose ``how_many`` of the candidates, in the order the survey will list them.
+        """Choose ``how_many`` of the candidates, in the order the doctor's list will have.
 
         With ``half_positive`` an odd count takes one more negative visit.
-        Raises ``ValueError`` for a count outside 1 to
-        ``MAX_CHOICE`` and when too few candidates match, naming how many do.
+        Raises ``ValueError`` for a count outside 1 to ``MAX_CHOICE`` and when
+        too few candidates match, naming how many do.
         """
-        if not 1 <= how_many <= MAX_CHOICE:
-            raise ValueError(f"choose between 1 and {MAX_CHOICE} visits")
-        positive = [visit for visit in candidates if visit.label == 1]
-        negative = [visit for visit in candidates if visit.label != 1]
-        wanted = (how_many // 2, how_many - how_many // 2) if half_positive else None
-        enough = (len(positive) >= wanted[0] and len(negative) >= wanted[1]) if wanted else len(candidates) >= how_many
-        if not enough:
-            asked = f"{how_many} were asked" + (", half positive" if half_positive else "")
-            raise ValueError(f"only {len(candidates)} visits match ({len(positive)} positive, "
-                             f"{len(negative)} negative); {asked}; nothing was changed")
+        VisitPicker._check_count(how_many)
         rng = random.Random(seed)
+        if not half_positive:
+            return VisitPicker._draw([("matching", candidates, how_many)], order, rng)[0]
+        positive, negative = VisitPicker._draw([
+            ("positive", [visit for visit in candidates if visit.label == 1], how_many // 2),
+            ("negative", [visit for visit in candidates if visit.label != 1], how_many - how_many // 2),
+        ], order, rng)
         if order == "fewest_words":
-            def shortest(group: list[VisitFeatures], count: int) -> list[VisitFeatures]:
-                return sorted(group, key=lambda item: (item.words, item.row_id))[:count]
-            chosen = (shortest(positive, wanted[0]) + shortest(negative, wanted[1]) if wanted
-                      else shortest(candidates, how_many))
-            return sorted(chosen, key=lambda item: (item.words, item.row_id))
-        if not wanted:
-            return rng.sample(candidates, how_many)
-        drawn_positive = rng.sample(positive, wanted[0])
-        drawn_negative = rng.sample(negative, wanted[1])
-        first, second = (drawn_positive, drawn_negative) if rng.random() < 0.5 else (drawn_negative, drawn_positive)
+            return sorted(positive + negative, key=VisitPicker._length)
+        first, second = (positive, negative) if rng.random() < 0.5 else (negative, positive)
         mixed = [visit for pair in zip(first, second) for visit in pair]
         return mixed + first[len(second):] + second[len(first):]
+
+    @staticmethod
+    def pick_kinds(candidates: list[VisitFeatures], kinds: dict[str, int], order: Order,
+                   seed: int) -> list[VisitFeatures]:
+        """Choose the given number of visits of each kind, mixed, or the shortest first.
+
+        Raises ``ValueError`` for a negative number, for a sum outside 1 to
+        ``MAX_CHOICE``, and when too few visits of a kind match.
+        """
+        if any(count < 0 for count in kinds.values()):
+            raise ValueError("the number of visits of a kind must be 0 or more")
+        VisitPicker._check_count(sum(kinds.values()))
+        rng = random.Random(seed)
+        chosen = [visit for group in VisitPicker._draw(
+            [(kind, [visit for visit in candidates if visit.kind == kind], count) for kind, count in kinds.items()],
+            order, rng) for visit in group]
+        if order == "fewest_words":
+            return sorted(chosen, key=VisitPicker._length)
+        rng.shuffle(chosen)
+        return chosen
+
+    @staticmethod
+    def _check_count(how_many: int) -> None:
+        """Raise ``ValueError`` for a count outside 1 to ``MAX_CHOICE``."""
+        if not 1 <= how_many <= MAX_CHOICE:
+            raise ValueError(f"choose between 1 and {MAX_CHOICE} visits")
+
+    @staticmethod
+    def _length(visit: VisitFeatures) -> tuple[int, int]:
+        """What orders visits by the words the doctor reads."""
+        return visit.words, visit.row_id
+
+    @staticmethod
+    def _draw(groups: list[tuple[str, list[VisitFeatures], int]], order: Order,
+              rng: random.Random) -> list[list[VisitFeatures]]:
+        """The asked number of visits of each named group, no ED visit twice over all the groups.
+
+        The group with the fewest to spare draws first, since the groups may
+        hold cases of the same visit. Raises ``ValueError`` when one runs out.
+        """
+        taken: set[int] = set()
+        drawn: dict[str, list[VisitFeatures]] = {}
+        for name, group, count in sorted(groups, key=lambda item: len(item[1]) - item[2]):
+            ordered = (sorted(group, key=VisitPicker._length) if order == "fewest_words"
+                       else rng.sample(group, len(group)))
+            drawn[name] = []
+            for visit in ordered:
+                if len(drawn[name]) == count:
+                    break
+                if visit.visit not in taken:
+                    taken.add(visit.visit)
+                    drawn[name].append(visit)
+            if len(drawn[name]) < count:
+                raise ValueError(f"only {len(drawn[name])} free {name} visits match, each patient visit once; "
+                                 f"{count} were asked; nothing was changed")
+        return [drawn[name] for name, _, _ in groups]
 
     @staticmethod
     def named(visits: list[VisitFeatures], row_ids: list[int]) -> list[VisitFeatures]:
@@ -107,6 +153,7 @@ class VisitPicker:
         def within(value: float, low: float | None, high: float | None) -> bool:
             return (low is None or value >= low) and (high is None or value <= high)
         return ((rule.target == "any" or visit.target == rule.target)
+                and (rule.kind == "any" or visit.kind == rule.kind)
                 and (rule.outcome == "any" or (visit.label == 1) == (rule.outcome == "positive"))
                 and (rule.sex == "any" or visit.gender == rule.sex)
                 and within(visit.age, rule.age_min, rule.age_max)

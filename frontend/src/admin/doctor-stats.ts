@@ -12,8 +12,8 @@ export class DoctorStats {
 		return view.doctors.reduce((sum, doctor) => sum + doctor.rated, 0);
 	}
 
-	// the ratings a complete survey holds: one per doctor and visit
+	// the ratings a complete survey holds: one per visit of each doctor's list
 	static possible(view: DoctorsView): number {
-		return view.doctors.length * view.total;
+		return view.total;
 	}
 }

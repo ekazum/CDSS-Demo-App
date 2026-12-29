@@ -36,6 +36,7 @@ from backend.errors.unauthorized_error import UnauthorizedError
 from backend.models.health_view import HealthView
 from backend.services.admin_service import AdminService
 from backend.services.data_uploader import DataUploader
+from backend.services.doctor_lists import DoctorLists
 from backend.services.session_replayer import SessionReplayer
 from backend.services.survey_assistant import SurveyAssistant
 from backend.services.survey_service import SurveyService
@@ -79,12 +80,14 @@ class BackendApp:
         self._session_api = SessionApi(self._replayer, self._survey,
                                        self._authenticator)
         self._survey_api = SurveyApi(self._survey, self._authenticator)
-        self._admin = admin or AdminService(self._data, self._ratings, self._replayer)
+        # One instance for both writers of the lists, so that its lock holds between them.
+        lists = DoctorLists(self._data, self._ratings)
+        self._admin = admin or AdminService(self._data, self._ratings, self._replayer, lists)
         self._admin_api = AdminApi(self._admin, self._authenticator)
         self._uploader = uploader or DataUploader(config, self._data, self._ratings)
         self._upload_api = UploadApi(self._uploader, self._authenticator)
         self._survey_mcp = survey_mcp or SurveyMcp(SurveyAssistant(
-            self._data, self._ratings, VisitIndex(self._data, self._replayer)))
+            self._data, self._ratings, VisitIndex(self._data, self._replayer), lists))
 
     def create(self) -> FastAPI:
         """The application: API routes, error answers and the frontend."""

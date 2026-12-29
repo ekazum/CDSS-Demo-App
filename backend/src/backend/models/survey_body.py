@@ -1,10 +1,10 @@
-"""``SurveyBody`` — the survey the admin saves."""
+"""``SurveyBody`` — the list of a doctor, as the admin saves it."""
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class SurveyBody(BaseModel):
-    """The cases of the survey, in the order every doctor follows."""
+    """The cases of the doctor's list, in the doctor's order."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

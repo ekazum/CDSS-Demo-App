@@ -43,14 +43,15 @@ export class AdminApi {
 		return ApiCall.done(AdminApi.secret(), 'DELETE', `/admin/doctors/${doctorId}/link`);
 	}
 
-	// the run on the server and every visit with its place in the survey; null when the server refuses the secret
-	static async survey(): Promise<AdminSurveyView | null> {
-		return AdminApi.read<AdminSurveyView>('/admin/survey');
+	// the run on the server and every visit as the list of a doctor sees it (null: of the first doctor); null when the server refuses
+	// the secret
+	static async survey(doctorId: string | null): Promise<AdminSurveyView | null> {
+		return AdminApi.read<AdminSurveyView>(`/admin/survey${doctorId ? `?doctor_id=${encodeURIComponent(doctorId)}` : ''}`);
 	}
 
-	// these visits made the survey, in this order
-	static async saveSurvey(rowIds: number[]): Promise<AdminSurveyView> {
-		return ApiCall.send<AdminSurveyView>(AdminApi.secret(), 'PUT', '/admin/survey', { row_ids: rowIds });
+	// these visits made the doctor's list, in this order
+	static async saveSurvey(doctorId: number, rowIds: number[]): Promise<AdminSurveyView> {
+		return ApiCall.send<AdminSurveyView>(AdminApi.secret(), 'PUT', `/admin/survey/${doctorId}`, { row_ids: rowIds });
 	}
 
 	// every visit with the judge's scores and each doctor's rating; null when the server refuses the secret

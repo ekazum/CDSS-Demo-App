@@ -98,7 +98,7 @@ function DoctorsScreen() {
 								{view.doctors.map(doctor => (
 									<tr key={doctor.doctor_id}>
 										<td className={`${bodyCell} font-semibold whitespace-nowrap`}>{doctor.name}</td>
-										<td className={bodyCell}><ProgressBar rated={doctor.rated} total={view.total} /></td>
+										<td className={bodyCell}><ProgressBar rated={doctor.rated} total={doctor.total} /></td>
 										<td className={`${bodyCell} whitespace-nowrap text-soft`}>
 											{doctor.last_rating_at ? DateFormat.short(doctor.last_rating_at) : t('admin.doctors.noRating')}
 										</td>

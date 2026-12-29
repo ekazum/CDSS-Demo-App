@@ -227,11 +227,15 @@ its risk is the risk after its last test. Steps are numbered from 1, and the ses
 
 ### 6.3 Survey
 
-The survey is one list of cases in one order, the same for every doctor, stored in `survey_cases`. `SurveyService`
-gives a doctor the progress and the next case: the first unrated one in order. A case is open when the doctor rated
-it or it is the next one, so the order holds on every address; every session route checks it. A rating has a score
-from 1 to 10 per question and an optional review; submitting again replaces it. Cases taken out of the survey keep
-their ratings.
+Each doctor has a list of cases in an order of its own, stored in `doctor_cases`. `SurveyService` gives a doctor the
+progress and the next case: the first unrated one in order. A case is open when the doctor rated it or it is the next
+one, so the order holds on every address; every session route checks it. A rating has a score from 1 to 10 per question
+and an optional review; submitting again replaces it. Cases taken out of a list keep their ratings.
+
+`DoctorLists` is the one place that changes a list, for the admin and for the MCP. It keeps each ED visit with one
+doctor: the one whose list holds a case of it, or who rated one. Cases that name a target are numbered by their visit
+and one more digit, so `VisitNumbers` tells which cases are the same visit. A case has a kind, `agent`, `real` or
+`control`, from the `kind` of its row, and `agent` where the row names none; only the admin and the MCP see it.
 
 ### 6.4 Admin
 
@@ -239,8 +243,8 @@ their ratings.
 
 - **Doctors** with their progress, last rating and link state. A link token is made once, returned once, and stored
   as its SHA-256 hash; a new link ends the earlier one, and a revoked link keeps the doctor and the ratings.
-- **The survey screen**: the run's identity and every case with its chief complaint, words of presentation, steps,
-  outcome, place in the survey and number of doctors who rated it. A saved list must name cases of CDSS-data.
+- **The survey screen**: the run's identity, the doctors, and for the picked doctor every case the list may hold, with
+  its target, kind, chief complaint, words of presentation, steps, outcome and place in the list.
 - **Ratings** with the judge's scores beside them, and the CSV export: one row per rating, UTF-8 with a byte
   order mark, and a cell that starts like a formula written behind an apostrophe.
 - **Access tokens**: when each kind was made, and a new token of a kind, returned once.
@@ -249,7 +253,8 @@ their ratings.
 
 **`RatingsStore`** owns `ratings.db` (tables in `DATA_MODEL.md`). The backend process is its one writer; every write
 of more than one row is one transaction, and every query binds its values. Tokens are stored as hashes. A choice made
-through the MCP keeps the earlier survey in `survey_undo` for one undo.
+through the MCP keeps the doctor's earlier list in `doctor_undo` for one undo. A file with one survey for all doctors
+is carried over once: each of its cases goes to the doctor who rated it first, and the others are free.
 
 **`RunArchive`** keeps one file per run in `runs/<run_id>.db` beside `cdss-data.db` and puts one of them in place as
 the active run. Every copy is written beside its target, flushed and renamed, and no file of the archive is ever
@@ -275,8 +280,9 @@ refused tries; it counts all clients together, since behind the proxy the backen
 `DataUploader` takes one upload at a time. It streams the body to a folder of its own under `incoming/`, stopping at
 `BACKEND_UPLOAD_MAX_MB`, then checks the file with `CdssDataFile` and `unexplained`. A run already kept or active is
 refused, so a file never replaces another. The active run is kept in the archive, then the new one. The new run
-becomes active unless a doctor already rated one of its cases: a rating names its case by `row_id` alone, and would
-then stand beside an explanation the doctor never saw; such a run is kept, not activated. The answer names the run,
+becomes active unless a doctor already rated one of its cases and the target, the journey or the explanation of that
+case changed: the rating would then stand beside an explanation the doctor never saw; such a run is kept, not
+activated. The answer names the run,
 its counts and whether it is active, and names no case. Whatever fails, the kept runs and the active run stay.
 
 ### 6.8 cdss-survey MCP
@@ -286,23 +292,23 @@ token through. `SurveyMcp` holds seven tools, each a call of `SurveyAssistant`:
 
 | Tool             | Does                                                                         |
 |------------------|------------------------------------------------------------------------------|
-| `describe`       | The run, its visits by target and outcome, the feature ranges, sub-policies  |
+| `describe`       | The run, its visits by target, kind and outcome, the ranges, the doctors     |
 | `count`          | How many visits match a `VisitFilter`, by outcome                            |
 | `list`           | The visits that match a `VisitFilter`, one row each, up to 200 at a time     |
-| `choose`         | Picks N matching visits and makes them the survey, or adds them after it     |
-| `select`         | Makes the visits of given numbers the survey, in that order, or adds them    |
-| `undo_choose`    | Puts back the survey as it was before the last `choose` or `select`, once    |
-| `survey_summary` | The survey now, in numbers, its visits by target and outcome                 |
+| `choose`         | Picks N matching visits, or N of each kind, for a doctor's list              |
+| `select`         | Puts the visits of given numbers in a doctor's list, in that order           |
+| `undo_choose`    | Puts back a doctor's list as it was before the last `choose` or `select`     |
+| `survey_summary` | The lists now, in numbers: one doctor's, or all                              |
 
-`VisitIndex` keeps one `VisitFeatures` per case (target, outcome, age, sex, chief complaint, words, steps, tests,
-sub-policies, final risk) and a full-text index of each visit's presentation and test results, both rebuilt when
-`cdss-data.db` changes.
-`VisitPicker` filters and draws: "mixed" with `random.Random(seed)`, outcomes alternated when half positive, or
-"fewest_words". A prediction counts as right when the final risk, read at 50%, agrees with the outcome. A
-visit's target is the `target` of its case row where the file has one, else the run's `target` in `meta`, by its short
-name: `y1`, `y2` or `y3`. In a run of several targets whose case rows name none, it is `unknown`. `list` alone answers
-with single visits: the `row_id`, the chief complaint and the values. Every other answer is numbers, ranges, and target
-and sub-policy names.
+`VisitIndex` keeps one `VisitFeatures` per case (target, kind, outcome, age, sex, chief complaint, words, steps,
+tests, sub-policies, final risk) and a full-text index of each visit's presentation and test results, both rebuilt
+when `cdss-data.db` changes. `VisitPicker` filters and draws: "mixed" with `random.Random(seed)`, outcomes alternated
+when half positive and kinds shuffled, or "fewest_words"; no choice takes one ED visit twice. A doctor is named by
+name or number. A prediction counts as right when the final risk, read at 50%, agrees with the outcome. A visit's
+target is the `target` of its case row where the file has one, else the run's `target` in `meta`, by its short name:
+`y1`, `y2` or `y3`. In a run of several targets whose case rows name none, it is `unknown`. `list` alone answers with
+single visits: the `row_id`, the chief complaint and the values. Every other answer is numbers, ranges, and the names
+of targets, kinds, sub-policies and doctors.
 
 ### 6.9 HTTP API
 

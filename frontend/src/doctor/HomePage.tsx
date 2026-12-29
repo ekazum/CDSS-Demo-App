@@ -61,7 +61,7 @@ function HomeScreen() {
 			</section>
 
 			{survey.next_row_id === null
-				? <div className={`${box} text-[15px]`}>{t('home.allRated')}</div>
+				? <div className={`${box} text-[15px]`}>{t(survey.total === 0 ? 'home.noVisits' : 'home.allRated')}</div>
 				: <Link to={DemoPaths.patient(token, survey.next_row_id)} className={mainButton}>{t(survey.rated === 0 ? 'home.start' : 'home.continue')}</Link>}
 
 			<section className={card}>

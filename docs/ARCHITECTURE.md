@@ -48,7 +48,7 @@ configuration keys in `CONFIGURATION.md`.
 | CDSS-data     | `cdss-data.db` | Recorded cases: presentation, journey, predicted risk, explanation, judge scores |
 | Backend       | VM             | Replays cases, runs the survey and the admin functions, receives and keeps runs  |
 | Frontend      | Browser        | The doctor's screens on phone and PC, and the admin's screens                    |
-| Ratings store | `ratings.db`   | The doctors, the survey's cases, the ratings and the hashes of the access tokens |
+| Ratings store | `ratings.db`   | The doctors, their lists, the ratings and the hashes of the access tokens        |
 | lab-mcp       | Lab            | `cdss-upload`, the MCP server through which Claude in the lab uploads CDSS-data  |
 | cdss-survey   | VM, `/mcp`     | The MCP server through which Claude counts the visits and chooses the survey     |
 | Analysis      | Lab            | Joins the exported ratings with the judge scores and reports their agreement     |
@@ -68,16 +68,17 @@ The backend exposes the session contract of the CDSS inference service: start a 
 request, and ask for the explanation once the episode has ended. The session id encodes the case and the number of
 steps revealed, so every request is answered from CDSS-data alone.
 
-The survey is one list of cases in one order, the same for every doctor. The backend identifies a doctor by a
-personal link, opens the cases one by one as the doctor rates them, and stores each rating when it is submitted. A
-rated case stays open, and the doctor returns to it and changes its rating. The admin functions create and revoke
-links, choose the survey's cases among the cases of CDSS-data, show the progress of each doctor, and export the
-ratings as CSV.
+Each doctor has a list of cases in an order of its own, and an ED visit belongs to one doctor's list. The backend
+identifies a doctor by a personal link, opens the cases one by one as the doctor rates them, and stores each rating
+when it is submitted. A rated case stays open, and the doctor returns to it and changes its rating. The admin
+functions create and revoke links, choose each doctor's cases among the cases of CDSS-data, show the progress of each
+doctor, and export the ratings as CSV.
 
 The backend receives a new CDSS-data over HTTPS and checks it before anything changes. It keeps every run it receives
 as a file of its own and never replaces or deletes one. The run it serves, the active run, is a copy of one of them. A
-new run becomes active unless a doctor already rated one of its cases under another run: a rating names its case by
-`row_id` alone, so it would then stand beside an explanation the doctor never saw. Such a run is kept, not activated.
+new run becomes active unless a doctor already rated one of its cases and the target, the journey or the explanation of
+that case changed: the rating would then stand beside an explanation the doctor never saw. Such a run is kept, not
+activated.
 
 ### lab-mcp
 
@@ -108,14 +109,13 @@ journey and clinically correct. Each answer is a score from 1 to 10, followed by
 
 1. The administrator picks `cdss-data.db` on the Survey screen and presses Upload, or tells Claude in the lab to
    upload it, and `cdss-upload` sends it.
-2. The backend checks the file, keeps its run, and makes it active unless one of its cases was rated under another
-   run.
-3. The administrator chooses the new run's cases for the survey.
+2. The backend checks the file, keeps its run, and makes it active unless one of its rated cases changed.
+3. The administrator chooses the new run's cases for each doctor.
 
 **Rate a patient**
 
 1. The doctor opens the personal link.
-2. The doctor continues with the next unrated case of the survey, or returns to a rated one.
+2. The doctor continues with the next unrated case of the list, or returns to a rated one.
 3. The patient presentation is shown, then the journey step by step.
 4. The doctor rates the test decisions, reads the explanation and rates it.
 5. Submitting stores the rating and leads to the next case.
@@ -186,7 +186,7 @@ CDSS-data is the single interface between the lab and the VM.
   triggers or views, with the four tables, the run identity, and an explanation and judge scores for every case.
   Nothing on the server is replaced or deleted by an upload.
 - **Claude choosing visits.** `cdss-survey` takes the Claude token alone, made on the Access screen, and answers in
-  numbers and ranges, never a visit's text or id.
+  numbers and ranges, except `list`, which gives a visit's number, chief complaint and values.
 - **Claude in the lab.** `cdss-upload` takes a path at most from Claude; the file and the token go from the lab's
   disk to the server, and Claude gets back counts that name no case.
 - **VM.** The firewall opens ports 80 and 443. SSH uses key login from the administrator's address, and the

@@ -1,9 +1,9 @@
-"""``RatingsStore`` — owner of ``ratings.db``: the doctors, the survey, the ratings and the access tokens.
+"""``RatingsStore`` — owner of ``ratings.db``: the doctors, their lists, the ratings and the access tokens.
 
 The backend process is the one writer of the file. A doctor is found by the
 SHA-256 hash of the link token, and an access token by its hash the same way;
-no token itself is ever stored. The survey
-is one list of cases in one order, the same for every doctor. A rating is
+no token itself is ever stored. Each
+doctor has a list of cases in an order of its own. A rating is
 written as one ``ratings`` row and its ``scores`` rows in one transaction,
 replacing the doctor's earlier rating of the case.
 """
@@ -11,7 +11,6 @@ replacing the doctor's earlier rating of the case.
 import json
 import logging
 import sqlite3
-from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,11 +23,15 @@ logger = logging.getLogger(__name__)
 
 # The tables of ratings.db, as ratings_schema.sql declares them.
 DOCTORS_TABLE = "doctors"
-SURVEY_TABLE = "survey_cases"
+LISTS_TABLE = "doctor_cases"
 RATINGS_TABLE = "ratings"
 SCORES_TABLE = "scores"
 ACCESS_TABLE = "access_tokens"
-UNDO_TABLE = "survey_undo"
+UNDO_TABLE = "doctor_undo"
+# The one list of every doctor, in a file made before each doctor had a list; read once, and left as it is.
+OLD_SURVEY_TABLE = "survey_cases"
+# ``user_version`` of a file whose doctors have lists.
+LISTS_VERSION = 1
 
 
 class RatingsStore(SqliteStore):
@@ -40,6 +43,25 @@ class RatingsStore(SqliteStore):
     def __init__(self, ratings_dir: Path) -> None:
         """Open (creating if absent) the store under ``ratings_dir``."""
         super().__init__(ratings_dir)
+        self._carry_over_survey()
+
+    def _carry_over_survey(self) -> None:
+        """Once, give each case of an earlier file's one survey to the doctor who rated it first; the rest are free."""
+        with self._lock, self._connect() as db:
+            if int(db.execute("PRAGMA user_version").fetchone()[0]) >= LISTS_VERSION:
+                return
+            lists: dict[int, list[int]] = {}
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                          (OLD_SURVEY_TABLE,)).fetchone():
+                for (row_id,) in db.execute(f"SELECT row_id FROM {OLD_SURVEY_TABLE} ORDER BY position").fetchall():
+                    rater = db.execute(f"SELECT doctor_id FROM {RATINGS_TABLE} WHERE row_id = ? "
+                                       f"ORDER BY submitted_at LIMIT 1", (row_id,)).fetchone()
+                    if rater is not None:
+                        lists.setdefault(int(rater[0]), []).append(int(row_id))
+            for doctor_id, row_ids in lists.items():
+                self._write_list(db, doctor_id, row_ids)
+            db.execute(f"PRAGMA user_version = {LISTS_VERSION}")
+        logger.info("RatingsStore: the earlier survey carried over to %d doctors.", len(lists))
 
     def add_doctor(self, name: str, token_hash: str) -> int:
         """Record a doctor with the hash of a new link token; return the ``doctor_id``.
@@ -116,67 +138,61 @@ class RatingsStore(SqliteStore):
                 (doctor_id,)).fetchone()
         return found is not None
 
-    def set_survey(self, row_ids: list[int]) -> None:
-        """Make these cases the survey, in this order, replacing the earlier list.
-
-        Ratings of cases left out stay stored. Raises ``ValueError`` for a
-        ``row_id`` listed twice.
-        """
-        self._check_once(row_ids)
-        with self._lock, self._connect() as db:
-            self._write_survey(db, row_ids)
-        logger.info("RatingsStore: survey of %d cases.", len(row_ids))
-
-    def choose_survey(self, row_ids: list[int]) -> None:
-        """Make these cases the survey, keeping the earlier list for one undo, in one transaction.
-
-        Raises ``ValueError`` for a ``row_id`` listed twice.
-        """
-        self._check_once(row_ids)
-        with self._lock, self._connect() as db:
-            before = [int(row[0]) for row in db.execute(
-                f"SELECT row_id FROM {SURVEY_TABLE} ORDER BY position")]
-            db.execute(f"INSERT OR REPLACE INTO {UNDO_TABLE} (slot, row_ids) VALUES (1, ?)",
-                       (json.dumps(before),))
-            self._write_survey(db, row_ids)
-        logger.info("RatingsStore: survey of %d cases chosen; the earlier %d kept for undo.",
-                    len(row_ids), len(before))
-
-    def undo_survey(self) -> list[int] | None:
-        """Put back the survey kept by the last ``choose_survey``, once; return it.
-
-        ``None`` when no list is kept.
-        """
-        with self._lock, self._connect() as db:
-            found = db.execute(f"SELECT row_ids FROM {UNDO_TABLE} WHERE slot = 1").fetchone()
-            if found is None:
-                return None
-            row_ids = [int(row_id) for row_id in json.loads(found[0])]
-            self._write_survey(db, row_ids)
-            db.execute(f"DELETE FROM {UNDO_TABLE}")
-        logger.info("RatingsStore: survey of %d cases put back.", len(row_ids))
-        return row_ids
-
-    @staticmethod
-    def _check_once(row_ids: list[int]) -> None:
-        """Raise ``ValueError`` for a ``row_id`` listed twice."""
-        repeated = sorted(row_id for row_id, count in Counter(row_ids).items() if count > 1)
-        if repeated:
-            raise ValueError(f"cases listed twice: {repeated}")
-
-    @staticmethod
-    def _write_survey(db: sqlite3.Connection, row_ids: list[int]) -> None:
-        """Replace the survey's rows with these cases, numbered from 1, within the caller's transaction."""
-        db.execute(f"DELETE FROM {SURVEY_TABLE}")
-        db.executemany(
-            f"INSERT INTO {SURVEY_TABLE} (row_id, position) VALUES (?, ?)",
-            [(row_id, position) for position, row_id in enumerate(row_ids, start=1)])
-
-    def survey(self) -> list[int]:
-        """The survey's cases, in ``position`` order."""
+    def lists(self) -> dict[int, list[int]]:
+        """The cases of each doctor who has any, in the doctor's order, by ``doctor_id``."""
+        lists: dict[int, list[int]] = {}
         with self._connect() as db:
-            return [int(row[0]) for row in db.execute(
-                f"SELECT row_id FROM {SURVEY_TABLE} ORDER BY position")]
+            for doctor_id, row_id in db.execute(
+                    f"SELECT doctor_id, row_id FROM {LISTS_TABLE} ORDER BY doctor_id, position"):
+                lists.setdefault(int(doctor_id), []).append(int(row_id))
+        return lists
+
+    def doctor_list(self, doctor_id: int) -> list[int]:
+        """The doctor's cases, in the doctor's order."""
+        return self.lists().get(doctor_id, [])
+
+    def save_list(self, doctor_id: int, row_ids: list[int], undoable: bool) -> None:
+        """Make these cases the doctor's list, in this order, in one transaction.
+
+        ``undoable`` keeps the earlier list for one undo. Ratings of cases
+        left out stay stored. Raises ``ValueError`` for a ``row_id`` listed
+        twice or in another doctor's list.
+        """
+        try:
+            with self._lock, self._connect() as db:
+                if undoable:
+                    before = [int(row[0]) for row in db.execute(
+                        f"SELECT row_id FROM {LISTS_TABLE} WHERE doctor_id = ? ORDER BY position", (doctor_id,))]
+                    db.execute(f"INSERT OR REPLACE INTO {UNDO_TABLE} (doctor_id, row_ids) VALUES (?, ?)",
+                               (doctor_id, json.dumps(before)))
+                self._write_list(db, doctor_id, row_ids)
+        except sqlite3.IntegrityError as error:
+            raise ValueError("a case is listed twice, or is in another doctor's list") from error
+        logger.info("RatingsStore: list of %d cases for doctor %d.", len(row_ids), doctor_id)
+
+    def kept_list(self, doctor_id: int) -> list[int] | None:
+        """The doctor's list kept for an undo; ``None`` when none is."""
+        with self._connect() as db:
+            found = db.execute(f"SELECT row_ids FROM {UNDO_TABLE} WHERE doctor_id = ?", (doctor_id,)).fetchone()
+        return None if found is None else [int(row_id) for row_id in json.loads(found[0])]
+
+    def restore_list(self, doctor_id: int) -> None:
+        """Put back the doctor's kept list, once. Raises ``ValueError`` when none is kept."""
+        kept = self.kept_list(doctor_id)
+        if kept is None:
+            raise ValueError(f"no list of doctor {doctor_id} is kept")
+        with self._lock, self._connect() as db:
+            self._write_list(db, doctor_id, kept)
+            db.execute(f"DELETE FROM {UNDO_TABLE} WHERE doctor_id = ?", (doctor_id,))
+        logger.info("RatingsStore: list of %d cases put back for doctor %d.", len(kept), doctor_id)
+
+    @staticmethod
+    def _write_list(db: sqlite3.Connection, doctor_id: int, row_ids: list[int]) -> None:
+        """Replace the doctor's rows with these cases, numbered from 1, within the caller's transaction."""
+        db.execute(f"DELETE FROM {LISTS_TABLE} WHERE doctor_id = ?", (doctor_id,))
+        db.executemany(
+            f"INSERT INTO {LISTS_TABLE} (row_id, doctor_id, position) VALUES (?, ?, ?)",
+            [(row_id, doctor_id, position) for position, row_id in enumerate(row_ids, start=1)])
 
     def save_rating(self, doctor_id: int, row_id: int, scores: dict[str, int],
                     review: str | None, submitted_at: str) -> None:

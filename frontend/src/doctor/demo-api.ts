@@ -17,7 +17,7 @@ export class DemoApi {
 		return ApiCall.send<SurveyView>(token, 'GET', '/survey');
 	}
 
-	// the survey's visits in the order every doctor follows
+	// the survey's visits in the doctor's own order
 	static async cases(token: string): Promise<CaseView[]> {
 		return ApiCall.send<CaseView[]>(token, 'GET', '/cases');
 	}

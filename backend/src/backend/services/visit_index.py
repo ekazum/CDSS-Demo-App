@@ -10,8 +10,10 @@ from typing import Any
 
 from cdss_data import CdssDataStore
 
+from backend.models.case_kind import case_kind
 from backend.services.session_replayer import SessionReplayer
 from backend.services.visit_features import VisitFeatures
+from backend.services.visit_numbers import VisitNumbers
 from backend.store.visit_text_index import VisitTextIndex
 
 logger = logging.getLogger(__name__)
@@ -60,7 +62,9 @@ class VisitIndex:
         visits: list[VisitFeatures] = []
         documents: dict[int, str] = {}
         run_target = self._data.meta().get("target", "")
-        for case in self._data.cases():
+        cases = self._data.cases()
+        numbers = VisitNumbers(cases)
+        for case in cases:
             row_id = int(case["row_id"])
             episode = self._data.episode(row_id)
             if episode is None:
@@ -70,6 +74,8 @@ class VisitIndex:
             presentation = " ".join(str(section["text"] or "") for section in sections)
             visits.append(VisitFeatures(
                 row_id=row_id,
+                visit=numbers.of(row_id),
+                kind=case_kind(case),
                 target=self._short_target(str(case.get("target") or run_target)),
                 label=int(case["label"]),
                 age=int(case["age"]),

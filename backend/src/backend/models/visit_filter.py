@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.models.case_kind import CaseKind
+
 
 class VisitFilter(BaseModel):
     """Conditions a visit meets to match; a condition left out matches every visit."""
@@ -12,6 +14,8 @@ class VisitFilter(BaseModel):
 
     target: Literal["y1", "y2", "y3", "any"] = Field(
         "any", description="The prediction target of the visit; describe counts the visits of each")
+    kind: CaseKind | Literal["any"] = Field(
+        "any", description="What the visit is: the agent's journey, the real one, or a control")
     outcome: Literal["positive", "negative", "any"] = Field(
         "any", description="The true value of the visit's target: positive or negative")
     age_min: int | None = Field(None, ge=0, description="Youngest patient age, in years")
@@ -38,4 +42,4 @@ class VisitFilter(BaseModel):
     rated: Literal["unrated", "rated", "any"] = Field(
         "any", description="Whether any doctor has rated the visit")
     in_survey: Literal["in", "out", "any"] = Field(
-        "any", description="Whether the visit is in the survey now")
+        "any", description="Whether the visit is in any doctor's list now")

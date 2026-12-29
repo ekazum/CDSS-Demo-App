@@ -1,6 +1,6 @@
-"""``SurveyService`` — the survey of one doctor over the survey's cases.
+"""``SurveyService`` — the survey of one doctor over the doctor's own cases.
 
-Every doctor rates the same cases in the same order. A case is open to a
+Each doctor has a list of cases in an order of its own. A case is open to a
 doctor once rated, and so is the first case not rated yet; the cases after
 it open one by one. A rating is one score per question and a review, stored
 on submission, so a doctor resumes on any device at the next unrated case
@@ -47,12 +47,12 @@ class SurveyService:
         )
 
     def cases(self, doctor_id: int) -> list[CaseView]:
-        """The survey's cases in their order, each with ``position`` and ``rated``.
+        """The doctor's cases in their order, each with ``position`` and ``rated``.
 
         A listed case that CDSS-data does not hold is left out, with a warning.
         """
         recorded = {int(case["row_id"]): case for case in self._data.cases()}
-        listed = self._ratings.survey()
+        listed = self._ratings.doctor_list(doctor_id)
         missing = [row_id for row_id in listed if row_id not in recorded]
         if missing:
             logger.warning("SurveyService: survey cases not in CDSS-data: %s", missing)
@@ -85,7 +85,7 @@ class SurveyService:
         a case the doctor has not rated.
         """
         stored = self._ratings.rating(doctor_id, row_id)
-        if stored is None or row_id not in self._ratings.survey():
+        if stored is None or row_id not in self._ratings.doctor_list(doctor_id):
             raise NotFoundError(f"doctor {doctor_id} has no rating of case {row_id}")
         return RatingView(row_id=stored.row_id, scores=stored.scores,
                           review=stored.review, submitted_at=stored.submitted_at)

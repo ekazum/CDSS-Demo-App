@@ -6,7 +6,7 @@ from backend.models.doctor_view import DoctorView
 
 
 class DoctorsView(BaseModel):
-    """The doctors, and the number of cases in the survey."""
+    """The doctors, and the number of cases in all their lists."""
 
     model_config = ConfigDict(frozen=True)
 

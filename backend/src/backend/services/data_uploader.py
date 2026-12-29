@@ -7,9 +7,10 @@ server already keeps is refused, so a file never replaces another. The
 active run is kept before anything else changes.
 
 A rating names its case by ``row_id`` alone. When a doctor already rated a
-case of the new run, under another run's explanation, the new run is kept
-but does not become active, so no rating is ever shown beside an explanation
-the doctor did not see.
+case of the new run, the new run becomes active only when that case has the
+same target, journey and explanation in it as in the active run; else it is
+kept but does not become active, so no rating is ever shown beside an
+explanation the doctor did not see.
 """
 
 import asyncio
@@ -34,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 # Folder of the CDSS-data directory where an upload is written and checked.
 INCOMING_DIR = "incoming"
+# The columns of an episode a doctor rates: the journey and the explanation.
+RATED_PARTS = ("snapshot", "account")
 
 
 class DataUploader:
@@ -107,10 +110,10 @@ class DataUploader:
         self._keep_active(active_run)
         self._archive.keep(path, run_id)
         rated = {rating.row_id for rating in self._ratings.ratings()}
-        mixed = len(rated.intersection(row_ids))
+        mixed = self._changed(upload, sorted(rated.intersection(row_ids)))
         reason = None
         if mixed:
-            reason = (f"{mixed} of its cases already have ratings given under another run's "
+            reason = (f"{mixed} of its cases already have ratings, given under another journey or "
                       f"explanation; the run is kept, and run {active_run} stays active")
         else:
             self._archive.activate(run_id)
@@ -125,6 +128,18 @@ class DataUploader:
             active=reason is None,
             reason=reason,
         )
+
+    def _changed(self, upload: CdssDataStore, row_ids: list[int]) -> int:
+        """How many of these rated cases differ in the upload from the active run, or are not in the active run."""
+        now = {int(case["row_id"]): case.get("target") for case in self._data.cases()}
+        new = {int(case["row_id"]): case.get("target") for case in upload.cases()}
+        changed = 0
+        for row_id in row_ids:
+            before, after = self._data.episode(row_id), upload.episode(row_id)
+            same = (before is not None and after is not None and now.get(row_id) == new.get(row_id)
+                    and all(before[part] == after[part] for part in RATED_PARTS))
+            changed += not same
+        return changed
 
     def _keep_active(self, active_run: str) -> None:
         """Keep the active CDSS-data in the archive before another run comes in, once.

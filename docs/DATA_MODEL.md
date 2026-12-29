@@ -92,11 +92,11 @@ One file per deployment.
 | Table           | Holds                                  |
 |-----------------|----------------------------------------|
 | `doctors`       | One row per doctor and personal link   |
-| `survey_cases`  | The cases every doctor rates, in order |
+| `doctor_cases`  | The cases of each doctor, in order     |
 | `ratings`       | One row per doctor and rated case      |
 | `scores`        | One row per rated case and question    |
 | `access_tokens` | One row per kind of access token       |
-| `survey_undo`   | The survey before Claude's last choice |
+| `doctor_undo`   | A list before Claude's last choice     |
 
 ### doctors
 
@@ -110,14 +110,17 @@ Primary key: `doctor_id`.
 | `created_at` | TEXT         | Creation time, UTC, ISO 8601                            |
 | `revoked_at` | TEXT         | Time the link was revoked; NULL while the link is valid |
 
-### survey_cases
+### doctor_cases
 
-Primary key: `row_id`.
+Primary key: `row_id`, so a case is in one list at most. Unique: (`doctor_id`, `position`).
 
-| Column     | Type            | Meaning                                             |
-|------------|-----------------|-----------------------------------------------------|
-| `row_id`   | INTEGER         | CDSS key of the ED visit                            |
-| `position` | INTEGER, unique | Place of the case in the order every doctor follows |
+| Column      | Type    | Meaning                                 |
+|-------------|---------|-----------------------------------------|
+| `row_id`    | INTEGER | CDSS key of the case                    |
+| `doctor_id` | INTEGER | The doctor whose list holds the case    |
+| `position`  | INTEGER | Place of the case in the doctor's order |
+
+A file made before each doctor had a list also holds `survey_cases` and `survey_undo`, which are read once and kept.
 
 ### ratings
 
@@ -156,8 +159,8 @@ Primary key: `kind`. A new token of a kind replaces the row, which ends the earl
 ## 3. Relations
 
 - **`row_id`** is the CDSS key of an ED visit. It joins `cases`, `episodes` and `judged` inside `cdss-data.db`, and
-  joins `survey_cases`, `ratings` and `scores` to them across the two files.
-- **`doctor_id`** joins `ratings` and `scores` to `doctors`.
+  joins `doctor_cases`, `ratings` and `scores` to them across the two files.
+- **`doctor_id`** joins `doctor_cases`, `ratings` and `scores` to `doctors`.
 - **`ratings` and `scores`.** Each `ratings` row has one `scores` row per question.
 - **`question` and `axis`.** The questions `order`, `faithful` and `clinical` carry the names of the judge's axes.
   A doctor's score pairs with the judge's score of the same `row_id` and axis: the `matched` score on `faithful`

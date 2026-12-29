@@ -60,14 +60,14 @@ class AdminApi:
             self._admin.revoke(doctor_id)
 
         @router.get("/survey")
-        def survey() -> AdminSurveyView:
-            """The run on the server and every case with its place in the survey."""
-            return self._admin.survey()
+        def survey(doctor_id: int | None = None) -> AdminSurveyView:
+            """The run on the server and every case with its place in the doctor's list."""
+            return self._admin.survey(doctor_id)
 
-        @router.put("/survey")
-        def set_survey(body: SurveyBody) -> AdminSurveyView:
-            """Make these cases the survey, in this order."""
-            return self._admin.set_survey(body.row_ids)
+        @router.put("/survey/{doctor_id}")
+        def set_survey(doctor_id: int, body: SurveyBody) -> AdminSurveyView:
+            """Make these cases the doctor's list, in this order."""
+            return self._admin.set_survey(doctor_id, body.row_ids)
 
         @router.get("/ratings")
         def ratings() -> AdminRatingsView:

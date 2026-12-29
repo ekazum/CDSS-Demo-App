@@ -12,10 +12,12 @@ CREATE TABLE IF NOT EXISTS doctors (
     revoked_at TEXT                      -- NULL while the link is valid
 );
 
--- The cases every doctor rates, in the order every doctor follows.
-CREATE TABLE IF NOT EXISTS survey_cases (
-    row_id   INTEGER PRIMARY KEY,        -- CDSS key of the ED visit
-    position INTEGER NOT NULL UNIQUE     -- 1, 2, ...
+-- The cases of each doctor, in the doctor's own order. A case is in one list at most.
+CREATE TABLE IF NOT EXISTS doctor_cases (
+    row_id    INTEGER PRIMARY KEY,       -- CDSS key of the case
+    doctor_id INTEGER NOT NULL,
+    position  INTEGER NOT NULL,          -- 1, 2, ... in the doctor's list
+    UNIQUE (doctor_id, position)
 );
 
 -- One row per doctor and rated case; submitting again replaces it.
@@ -44,8 +46,8 @@ CREATE TABLE IF NOT EXISTS access_tokens (
     created_at TEXT NOT NULL             -- UTC, ISO 8601
 );
 
--- The survey as it was before Claude's last choice, for one undo: a JSON list of row_ids, one row at most.
-CREATE TABLE IF NOT EXISTS survey_undo (
-    slot    INTEGER PRIMARY KEY CHECK (slot = 1),
-    row_ids TEXT NOT NULL
+-- A doctor's list as it was before Claude's last choice, for one undo: a JSON list of row_ids.
+CREATE TABLE IF NOT EXISTS doctor_undo (
+    doctor_id INTEGER PRIMARY KEY,
+    row_ids   TEXT NOT NULL
 );
