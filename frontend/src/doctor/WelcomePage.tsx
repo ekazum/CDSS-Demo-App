@@ -1,4 +1,4 @@
-/* The welcome to the survey, in Hebrew: what the system does, what the doctor is asked to do, and what is good to know. */
+/* The welcome to the survey, in Hebrew: what the system does, what the doctor is asked to do, where the data comes from, and what is good to know. */
 import { useEffect, type ReactNode } from 'react';
 import { Link, useParams, useRouteLoaderData, type RouteObject } from 'react-router';
 import { DemoPaths } from '../demo-paths';
@@ -47,6 +47,10 @@ function WelcomeScreen() {
 						</li>
 					))}
 				</ol>
+			</WelcomeCard>
+
+			<WelcomeCard title={t('welcome.dataTitle')}>
+				<p className="m-0 text-[15px] leading-normal">{t('welcome.dataText')}</p>
 			</WelcomeCard>
 
 			<WelcomeCard title={t('welcome.knowTitle')}>
