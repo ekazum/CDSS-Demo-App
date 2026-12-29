@@ -10,9 +10,10 @@ import logging
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import Self
 
 from ai_runtime.yaml_config import YamlConfig
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,9 @@ class DataBuilderConfig(YamlConfig):
     # Finished CDSS runs to combine: target label column -> record directory (>= 1).
     DATA_BUILDER_RUNS: dict[str, str]
 
+    # Survey records to add, real journeys and controls: target of DATA_BUILDER_RUNS -> directory.
+    DATA_BUILDER_SURVEYS: dict[str, str] = {}
+
     # Run id of the combined file (1-100 letters, digits, dots, underscores, hyphens);
     # "{time}" becomes the time the configuration is loaded, so every build has its own id.
     DATA_BUILDER_RUN_ID: str
@@ -63,6 +67,14 @@ class DataBuilderConfig(YamlConfig):
             raise ValueError(
                 f"DATA_BUILDER_RUNS needs at least one target, each with a record directory; got {value}")
         return value
+
+    @model_validator(mode="after")
+    def _surveys_of_the_runs(self) -> Self:
+        surveys = self.DATA_BUILDER_SURVEYS
+        if not surveys.keys() <= self.DATA_BUILDER_RUNS.keys() or not all(path.strip() for path in surveys.values()):
+            raise ValueError(
+                f"DATA_BUILDER_SURVEYS needs targets of DATA_BUILDER_RUNS, each with a directory; got {surveys}")
+        return self
 
     @field_validator("DATA_BUILDER_RUN_ID")
     @classmethod
@@ -85,6 +97,11 @@ class DataBuilderConfig(YamlConfig):
         return {target: Path(path) for target, path in self.DATA_BUILDER_RUNS.items()}
 
     @property
+    def survey_dirs(self) -> dict[str, Path]:
+        """The survey directory of each target that has one."""
+        return {target: Path(path) for target, path in self.DATA_BUILDER_SURVEYS.items()}
+
+    @property
     def output_dir(self) -> Path:
         """The directory ``cdss-data.db`` is published in."""
         return Path(self.DATA_BUILDER_OUTPUT_DIR)
@@ -92,7 +109,7 @@ class DataBuilderConfig(YamlConfig):
     def log_loaded(self) -> None:
         """Emit a one-line load summary."""
         logger.info(
-            "DataBuilderConfig loaded: run_id=%s, targets=%s, output=%s",
-            self.DATA_BUILDER_RUN_ID, list(self.DATA_BUILDER_RUNS),
+            "DataBuilderConfig loaded: run_id=%s, targets=%s, surveys=%s, output=%s",
+            self.DATA_BUILDER_RUN_ID, list(self.DATA_BUILDER_RUNS), list(self.DATA_BUILDER_SURVEYS),
             self.DATA_BUILDER_OUTPUT_DIR,
         )

@@ -46,6 +46,7 @@ class CdssAdapter:
         """Bind the runs and load the CDSS configurations and the layout."""
         self._run_id = config.DATA_BUILDER_RUN_ID
         self._record_dirs = config.record_dirs
+        self._survey_dirs = config.survey_dirs
         self._inference = InferenceConfig.from_yaml(INFERENCE_CONFIG)
         self._explanation = ExplanationConfig.from_yaml(EXPLANATION_CONFIG)
         self._llm = LLMConfig.from_yaml(config.DATA_BUILDER_LLM_CONFIG)
@@ -63,17 +64,27 @@ class CdssAdapter:
         return {target: columns.index(target) + 1 for target in self._record_dirs}
 
     def saved(self, target: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """The episodes and the judge's scores the target's run saved.
+        """The episodes and the judge's scores of the target's run and, after them, of its survey record.
 
         Any: the rows of ``ExplanationStore``, with the decoded JSON snapshot.
-        Raises ``FileNotFoundError`` for a run without an explanation store.
+        Raises ``FileNotFoundError`` for a directory without an explanation
+        store and ``ValueError`` for a visit in both.
         """
-        directory = self._record_dirs[target] / EXPLANATION_DIR
-        # Checked first: opening the store would create an empty file.
-        if not (directory / ExplanationStore.FILENAME).is_file():
-            raise FileNotFoundError(f"no saved explanations of {target} at {directory}")
-        store = ExplanationStore(directory)
-        return store.episodes(), store.judged()
+        directories = [self._record_dirs[target] / EXPLANATION_DIR]
+        if target in self._survey_dirs:
+            directories.append(self._survey_dirs[target])
+        episodes: list[dict[str, Any]] = []
+        judged: list[dict[str, Any]] = []
+        for directory in directories:
+            # Checked first: opening the store would create an empty file.
+            if not (directory / ExplanationStore.FILENAME).is_file():
+                raise FileNotFoundError(f"no saved explanations of {target} at {directory}")
+            store = ExplanationStore(directory)
+            episodes.extend(store.episodes())
+            judged.extend(store.judged())
+        if len({episode["row_id"] for episode in episodes}) != len(episodes):
+            raise ValueError(f"{target}: a visit is in both the run and its survey record")
+        return episodes, judged
 
     def candidates(self, wanted: dict[str, list[int]]) -> dict[str, dict[int, Candidate]]:
         """The wanted visits of each target that have a true label of it.

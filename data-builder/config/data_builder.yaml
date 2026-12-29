@@ -7,6 +7,10 @@ DATA_BUILDER_RUNS:
   y2_critical: "data/benchmarks/20261228_100447_y2_ens_combined_w01_dur_6k_radfix"
   y3_ed_return_72h: "data/benchmarks/20261228_100453_y3_ens_combined_w01_dur_6k_radfix"
 
+# Survey records to add, with real journeys and controls: target label column, one of DATA_BUILDER_RUNS -> directory.
+DATA_BUILDER_SURVEYS:
+  y1_hospitalize: "data/survey/y1"
+
 # Run id of the combined file (1-100 letters, digits, dots, underscores, hyphens). The server keeps one file per id,
 # so "{time}" is replaced by the date and time of the build, such as 20261229_174500.
 DATA_BUILDER_RUN_ID: "{time}_y1_y2_y3"

@@ -22,6 +22,11 @@ logger = logging.getLogger(__name__)
 REQUIRED_SCORES = frozenset({("faithful", "matched"), ("clinical", "matched"), ("order", "trace")})
 # A case number is the visit number followed by the one digit of the target.
 DIGIT_BASE = 10
+# Key of the snapshot under which CDSS's survey task names the trace it built; the agent's own have none.
+SURVEY_KIND_KEY = "survey_kind"
+# Kind of a case by that name: another patient's tests and the reversed order are both controls.
+AGENT_KIND = "agent"
+CASE_KINDS = {"real": "real", "other_tests": "control", "reversed": "control"}
 
 
 class DataBuilder:
@@ -110,7 +115,9 @@ class DataBuilder:
 
         Any: a row of CDSS's explanation store, with its decoded snapshot.
         """
+        made = episode["snapshot"].get(SURVEY_KIND_KEY)
         return {**dataclasses.asdict(candidate), "row_id": episode["row_id"], "target": target,
+                "kind": AGENT_KIND if made is None else CASE_KINDS[made],
                 "step_count": len(episode["snapshot"]["steps"])}
 
     @staticmethod

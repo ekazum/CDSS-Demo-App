@@ -8,6 +8,7 @@
 CREATE TABLE IF NOT EXISTS cases (
     row_id          INTEGER PRIMARY KEY,  -- CDSS key of the ED visit
     target          TEXT    NOT NULL,     -- label column of the case's target
+    kind            TEXT    NOT NULL,     -- agent: the agent's journey | real: the visit's own | control
     label           INTEGER NOT NULL,     -- true value of that target: 0 | 1
     age             INTEGER NOT NULL,
     gender          TEXT    NOT NULL,     -- F | M
