@@ -110,5 +110,6 @@ outside Docker reads it from its shell. The VM's file is in section 9 of `ARCHIT
 | `VM_IMAGE`     | text | `Ubuntu2404`          | Operating system image                                       |
 | `VM_USER`      | text | `azureuser`           | Admin user; `vm-cloud-init.yaml` names the same one          |
 | `VM_DNS_LABEL` | text | `cdss-demo-hrs`       | First part of the public name, free in the region            |
-| `VM_HOST`      | text | from label and region | The public name, which Caddy receives as `CDSS_DEMO_HOST`    |
+| `VM_SHORT_HOST`| text | `cdss-survey.us.to`   | A second, shorter public name, at FreeDNS; empty for none    |
+| `VM_HOST`      | text | from label and region | The public name; Caddy receives both as `CDSS_DEMO_HOST`     |
 | `VM_DIR`       | text | `/srv/cdss-demo`      | Deployment folder; `vm-cloud-init.yaml` creates the same one |

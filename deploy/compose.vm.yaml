@@ -24,7 +24,7 @@ services:
       - "80:80"
       - "443:443"
     env_file:
-      # The public name of the VM: the line CDSS_DEMO_HOST=..., written by deploy_to_vm.cmd.
+      # The public names of the VM: the line CDSS_DEMO_HOST=..., written by deploy_to_vm.cmd.
       - host.env
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

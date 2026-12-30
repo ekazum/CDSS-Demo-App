@@ -260,7 +260,7 @@ installed once in a virtual environment of its own and added to Claude's MCP ser
 `~/.cdss-upload-token`, readable by its owner alone. The commands are in section 8 of `DETAILED_DESIGN.md`.
 
 **VM.** One Linux VM runs two containers under Docker: Caddy and the demo application. Caddy serves HTTPS on the
-VM's public name and obtains its certificate itself. The data folder of the deployment folder `/srv/cdss-demo` is
+VM's public names and obtains their certificates itself. The data folder of the deployment folder `/srv/cdss-demo` is
 mounted for the application to write: `cdss-data.db`, the kept runs in `runs/`, and uploads being checked in
 `incoming/`. The application runs as user 1000, the VM's first user, who owns the folder. `ratings.db` lives on a
 Docker volume. The first deployment is an Azure

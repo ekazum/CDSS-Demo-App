@@ -61,8 +61,9 @@ echo Starting ...
 rem On the VM: the CDSS-data sent along takes its place only where none is, each other file takes its place and its
 rem Unix line endings, the image is loaded, and both containers are created again, so Caddy reads the Caddyfile that
 rem was just copied. A VM left without CDSS-data stops the deploy before anything else changes.
-ssh %TARGET% "cd %VM_DIR% && mkdir -p data && if [ -f cdss-data.db ]; then if [ -f data/cdss-data.db ]; then rm cdss-data.db; else mv cdss-data.db data/cdss-data.db; fi; fi && if [ ! -f data/cdss-data.db ]; then echo 'The VM holds no CDSS-data: place data\cdss-data.db on this PC and run again.'; exit 1; fi && mv compose.vm.yaml compose.yaml && mv .env.vm .env && sed -i 's/\r$//' .env compose.yaml Caddyfile vm_backup.sh && chmod 600 .env && chmod +x vm_backup.sh && echo CDSS_DEMO_HOST=%VM_HOST% > host.env && docker load -i cdss-demo-app.tar && rm cdss-demo-app.tar && docker compose up -d --remove-orphans --force-recreate && docker image prune -f"
+ssh %TARGET% "cd %VM_DIR% && mkdir -p data && if [ -f cdss-data.db ]; then if [ -f data/cdss-data.db ]; then rm cdss-data.db; else mv cdss-data.db data/cdss-data.db; fi; fi && if [ ! -f data/cdss-data.db ]; then echo 'The VM holds no CDSS-data: place data\cdss-data.db on this PC and run again.'; exit 1; fi && mv compose.vm.yaml compose.yaml && mv .env.vm .env && sed -i 's/\r$//' .env compose.yaml Caddyfile vm_backup.sh && chmod 600 .env && chmod +x vm_backup.sh && echo CDSS_DEMO_HOST=%VM_SITE_NAMES% > host.env && docker load -i cdss-demo-app.tar && rm cdss-demo-app.tar && docker compose up -d --remove-orphans --force-recreate && docker image prune -f"
 if errorlevel 1 exit /b 1
 
 echo.
 echo The demo is running: https://%VM_HOST%/admin
+if defined VM_SHORT_HOST echo Its short address: https://%VM_SHORT_HOST%/admin
