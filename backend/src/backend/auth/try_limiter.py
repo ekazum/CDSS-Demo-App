@@ -1,6 +1,6 @@
 """``TryLimiter`` — a pause after repeated wrong tokens.
 
-A long random token cannot be guessed, so the pause guards against a client
+A random token cannot be guessed, so the pause guards against a client
 that keeps trying rather than against guessing. It counts the refused tries of
 every client together: behind the proxy the server does not see who sent a
 request.

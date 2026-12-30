@@ -82,7 +82,7 @@ class AdminService:
 
     def add_doctor(self, name: str) -> DoctorLinkView:
         """Add a doctor with a new personal link; return the link's token, this once."""
-        token = LinkToken.new()
+        token = LinkToken.for_link()
         doctor_id = self._ratings.add_doctor(name, LinkToken.hashed(token))
         return DoctorLinkView(doctor_id=doctor_id, name=name, token=token)
 
@@ -92,7 +92,7 @@ class AdminService:
         Raises ``NotFoundError`` for an unknown ``doctor_id``.
         """
         name = self._ratings.doctor_name(doctor_id)
-        token = LinkToken.new()
+        token = LinkToken.for_link()
         if name is None or not self._ratings.replace_link(doctor_id,
                                                           LinkToken.hashed(token)):
             raise NotFoundError(f"no doctor {doctor_id}")
