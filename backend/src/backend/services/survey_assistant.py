@@ -1,7 +1,8 @@
 """``SurveyAssistant`` — what the cdss-survey MCP's tools answer: the visits counted or listed, and the lists chosen.
 
 ``listing`` names visits by ``row_id``, with their chief complaint and
-values, and ``show`` gives one in full; every other answer is numbers and ranges, and the names of the
+values, ``show`` gives one in full, and ``explanations`` the explanation
+texts of many; every other answer is numbers and ranges, and the names of the
 targets, sub-policies and doctors. Each doctor has a list. A choice is written by
 ``DoctorLists``, which keeps each ED visit with one doctor and the earlier
 list for one undo.
@@ -28,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 # Most visits one listing returns.
 MAX_LISTED = 200
+# Explanations one call returns unless it asks for another number: about as much text as Claude takes in one answer.
+EXPLAINED_AT_ONCE = 50
 
 
 class SurveyAssistant:
@@ -88,10 +91,7 @@ class SurveyAssistant:
         outside 1 to ``MAX_LISTED`` and a negative ``offset``. Any: a JSON
         answer of mixed values.
         """
-        if not 1 <= limit <= MAX_LISTED:
-            raise ValueError(f"list between 1 and {MAX_LISTED} visits at a time")
-        if offset < 0:
-            raise ValueError("offset must be 0 or more")
+        self._check_page(limit, offset)
         matching = self._offered(rule, doctor)
         holders = self._holders()
         rated = {rating.row_id for rating in self._ratings.ratings()}
@@ -117,6 +117,25 @@ class SurveyAssistant:
             "journey": [step.model_dump() for step in journey.steps],
             "explanation": self._replayer.account(row_id),
         }
+
+    def explanations(self, rule: VisitFilter, doctor: int | str | None, limit: int, offset: int) -> dict[str, Any]:
+        """The number, kind and explanation of the visits that match ``rule``: ``limit`` of them after ``offset``.
+
+        In ``row_id`` order; with a doctor, only the visits in that doctor's
+        list, in its order. ``matching`` counts them all, and an explanation
+        is ``None`` for a visit without one. Raises ``ValueError`` for a
+        ``limit`` outside 1 to ``MAX_LISTED`` and a negative ``offset``, and
+        ``NotFoundError`` for an unknown doctor. Any: a JSON answer of mixed
+        values.
+        """
+        self._check_page(limit, offset)
+        matching = self._matching(rule)
+        if doctor is not None:
+            by_id = {visit.row_id: visit for visit in matching}
+            matching = [by_id[row_id] for row_id in self._lists.of(self._doctor(doctor)) if row_id in by_id]
+        rows = [{"visit": visit.row_id, "kind": visit.kind, "explanation": self._replayer.account(visit.row_id)}
+                for visit in matching[offset:offset + limit]]
+        return {"matching": len(matching), "offset": offset, "listed": len(rows), "visits": rows}
 
     def choose(self, doctor: int | str, how_many: int | None, kinds: dict[KindChoice, int] | None, rule: VisitFilter,
                half_positive: bool, order: Order, add: bool, seed: int) -> dict[str, Any]:
@@ -261,6 +280,14 @@ class SurveyAssistant:
         rated = Counter(rating.row_id for rating in self._ratings.ratings())
         listed = [row_id for row_ids in self._lists.all().values() for row_id in row_ids]
         return self._picker.matching(self._index.visits(), rule, text_ids, rated, listed)
+
+    @staticmethod
+    def _check_page(limit: int, offset: int) -> None:
+        """Raise ``ValueError`` for a ``limit`` outside 1 to ``MAX_LISTED`` and for a negative ``offset``."""
+        if not 1 <= limit <= MAX_LISTED:
+            raise ValueError(f"list between 1 and {MAX_LISTED} visits at a time")
+        if offset < 0:
+            raise ValueError("offset must be 0 or more")
 
     @staticmethod
     def _outcomes(visits: list[VisitFeatures]) -> dict[str, int]:
